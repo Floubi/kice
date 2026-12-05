@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kice"
+version = "0.1.0"
+description = "Typeset Korean CSAT (수능) math papers the way KICE (평가원) prints them: line files in, exam PDF out"
+readme = "README.md"
+license = "AGPL-3.0-only"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+dependencies = [
+    "pymupdf>=1.24",
+    "numpy>=1.24",
+    "fonttools>=4.40",
+    "pillow>=10",
+]
+
+[project.scripts]
+kice = "kice.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+kice = ["data/*.json", "data/eq/*.json", "data/glyphfix/*.json"]

@@ -1,0 +1,13 @@
+PAGE: ?
+HEADER: NONE
+TOPCUT: no
+BOTTOMCUT: no
+PASSAGE:
+<<SAME x>>
+QUESTION:
+0|5. 함수 $f(x)=x^{2}+a$ 에서 (단, $a$ 는 상수이다.) $f(1)=2$ 일 때, $a$ 의 값은? [3점]¶
+0|① $1$ ② $2$ ③ $3$ ④ $4$ ⑤ $5$¶
+BRACKETS:
+(none)
+DIFFS:
+(none)

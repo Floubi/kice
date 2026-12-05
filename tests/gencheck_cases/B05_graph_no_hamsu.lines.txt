@@ -1,0 +1,13 @@
+PAGE: ?
+HEADER: NONE
+TOPCUT: no
+BOTTOMCUT: no
+PASSAGE:
+<<SAME x>>
+QUESTION:
+0|10. $y=f(x)$ 의 그래프가 점 $(1,2)$ 를 지날 때, $f(3)$ 의 값은? [4점]¶
+0|① $1$ ② $2$ ③ $3$ ④ $4$ ⑤ $5$¶
+BRACKETS:
+(none)
+DIFFS:
+(none)

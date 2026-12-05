@@ -1,0 +1,13 @@
+PAGE: ?
+HEADER: NONE
+TOPCUT: no
+BOTTOMCUT: no
+PASSAGE:
+<<SAME x>>
+QUESTION:
+0|17. 함수 $f(x)=x^{3}-2x$ 에 대하여 $f'(0)$ 의 값을 구하시오. [3점]¶
+BRACKETS:
+(none)
+DIFFS:
+(none)
+ANSWER: 0

@@ -1,0 +1,13 @@
+PAGE: ?
+HEADER: NONE
+TOPCUT: no
+BOTTOMCUT: no
+PASSAGE:
+<<SAME x>>
+QUESTION:
+0|5. 부등식 $x^{2}≦4$ 를 만족시키는 정수 $x$ 의 개수는? [3점]¶
+0|① $1$ ② $2$ ③ $3$ ④ $4$ ⑤ $5$¶
+BRACKETS:
+(none)
+DIFFS:
+(none)

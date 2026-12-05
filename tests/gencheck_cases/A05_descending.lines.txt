@@ -1,0 +1,13 @@
+PAGE: ?
+HEADER: NONE
+TOPCUT: no
+BOTTOMCUT: no
+PASSAGE:
+<<SAME x>>
+QUESTION:
+0|5. 함수 $f(x)=x^{2}$ 에 대하여 $f(1)$ 의 값은? [3점]¶
+0|① $5$ ② $4$ ③ $3$ ④ $2$ ⑤ $1$¶
+BRACKETS:
+(none)
+DIFFS:
+(none)

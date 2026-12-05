@@ -1,0 +1,13 @@
+PAGE: ?
+HEADER: NONE
+TOPCUT: no
+BOTTOMCUT: no
+PASSAGE:
+<<SAME x>>
+QUESTION:
+0|10. 함수 $g$ 는 실수 전체의 집합에서 연속이다. $g(1)$ 의 값은? [4점]¶
+0|① $1$ ② $2$ ③ $3$ ④ $4$ ⑤ $5$¶
+BRACKETS:
+(none)
+DIFFS:
+(none)

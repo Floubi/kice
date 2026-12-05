@@ -1,0 +1,19 @@
+PAGE: ?
+HEADER: NONE
+TOPCUT: no
+BOTTOMCUT: no
+PASSAGE:
+<<SAME x>>
+QUESTION:
+0|22. 함수 $f(x)$ 가 다음 조건을 만족시킨다.¶
+<<BOX>>
+1|(가) $f(0)=1$¶
+1|(나) $f(1)=2$¶
+1|(다) $f(2)=3$¶
+1|(라) $f(3)=4$¶
+<<END>>
+0|$f(4)$ 의 값을 구하시오. [4점]¶
+BRACKETS:
+(none)
+DIFFS:
+(none)

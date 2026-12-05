@@ -1,0 +1,22 @@
+PAGE: ?
+HEADER: NONE
+TOPCUT: no
+BOTTOMCUT: no
+PASSAGE:
+<<SAME x>>
+QUESTION:
+0|13. 최고차항의 계수가 $1$ 인 이차함수 $f(x)$ 가¶
+1|$f(1)=0$, $f'(1)=0$¶
+1|를 만족시킨다. <보기>에서 옳은 것만을 있는 대로 고른 것은? [4점]¶
+<<BOX 보기>>
+0|ㄱ. $f(0)=1$¶
+0|ㄴ. $f(3)=4$¶
+0|ㄷ. $\int _{0}^{2}f(x)dx=\frac{2}{3}$¶
+<<END>>
+0|① ㄱ ② ㄱ, ㄴ ③ ㄱ, ㄷ¶
+0|④ ㄴ, ㄷ ⑤ ㄱ, ㄴ, ㄷ¶
+BRACKETS:
+(none)
+DIFFS:
+(none)
+ANSWER: 5

@@ -1,0 +1,13 @@
+PAGE: ?
+HEADER: NONE
+TOPCUT: no
+BOTTOMCUT: no
+PASSAGE:
+<<SAME x>>
+QUESTION:
+0|5. $\sum_{k=1}^{\infty}\frac{1}{2^{k}}$ 의 값은? [3점]¶
+0|① $1$ ② $2$ ③ $3$ ④ $4$ ⑤ $5$¶
+BRACKETS:
+(none)
+DIFFS:
+(none)
