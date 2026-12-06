@@ -16,6 +16,7 @@ TOOL = {
     'mathfig': M('kice.figure.mathfig'),
     'kd': M('kice.figure.kdkice'),
     'kice2tr': M('kice.convert.kice2tr'),
+    'kor2tr': M('kice.convert.kor2tr'),
     'losscheck': M('kice.convert.losscheck'),
     'compare_all': M('kice.measure.compare_all'),
     'kor_compare': M('kice.measure.kor_compare'),
@@ -104,6 +105,12 @@ def cmd_figure(a):
 def cmd_convert(a):
     if a.what == 'kice':          # PDF OUTDIR
         return run('kice2tr', a.args).returncode
+    if a.what == 'kor':           # PDF OUTDIR: also OUTDIR.trace.json, the layout `measure kor` reads (KORDIR/<paper>/ + <paper>.trace.json)
+        if len(a.args) != 2:
+            print('usage: kice convert kor PDF OUTDIR'); return 2
+        out = os.path.abspath(a.args[1]).rstrip(os.sep)
+        env = dict(os.environ, KTR_TRACE=out + '.trace.json')
+        return run('kor2tr', [os.path.abspath(a.args[0]), out], env).returncode
     return run('losscheck', a.args).returncode      # PDF OUTDIR TRACE.json [--list]
 
 
@@ -174,8 +181,8 @@ def main(argv=None):
     q = s.add_parser('figure', help='kd IN.dsl OUT.svg|OUT.pdf [--width-mm W] | scene SPEC.json OUT.pdf | render SPEC OUT.png')
     q.add_argument('what', choices=['kd', 'scene', 'render']); q.add_argument('src'); q.add_argument('out')
     q.add_argument('rest', nargs=argparse.REMAINDER); q.set_defaults(f=cmd_figure)
-    q = s.add_parser('convert', help='kice PDF OUTDIR (KICE PDF -> line files) | loss PDF OUTDIR TRACE.json')
-    q.add_argument('what', choices=['kice', 'loss']); q.add_argument('args', nargs=argparse.REMAINDER)
+    q = s.add_parser('convert', help='kice PDF OUTDIR (KICE math PDF -> line files) | kor PDF OUTDIR (KICE 국어 PDF -> line files + trace) | loss PDF OUTDIR TRACE.json')
+    q.add_argument('what', choices=['kice', 'kor', 'loss']); q.add_argument('args', nargs=argparse.REMAINDER)
     q.set_defaults(f=cmd_convert)
     q = s.add_parser('measure', help='against your KICE papers (KICE_CORPUS): cmp TAG [paper..] | kor TAG [paper..] | gold OUT.jsonl | eq [OUT] | lines TAG')
     q.add_argument('what', choices=['cmp', 'kor', 'gold', 'eq', 'lines']); q.add_argument('args', nargs=argparse.REMAINDER)

@@ -3,7 +3,7 @@
 usage: python -m kice.convert.kor2tr PDF OUTDIR
   -> OUTDIR/<sec>/tr/*.lines.txt, OUTDIR/<sec>/pages/Pnn.png, OUTDIR/sections.json
      sections: common (questions 1-34) and one per elective (35-45), found from the elective title on its first page.
-  KTR_TRACE=trace.json: also write which PDF glyphs each TR line was made from (for losscheck --kor).
+  KTR_TRACE=trace.json: also write which PDF glyphs each TR line was made from (for kice.convert.korcheck and `kice measure kor`).
 
 The text layer is read glyph by glyph: KICE's own line breaks are kept, fonts give the marks (견명조 bold **,
 태고딕 sans ^^), thin rules under a baseline give underlines (__), small frames around a word give [[ ]], other
