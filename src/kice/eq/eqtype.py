@@ -208,6 +208,7 @@ from kice.values import eq as _VE   # the numbers and year tables below, with pr
 _YR = int(config.get('EXAM_YEAR', '2027') or 2027)
 OVER_WIDE_BEFORE = _V.by_paper(_VE.OVER_WIDE_BEFORE, _YR) and config.get('EQ_OPS') != 'narrow'
 OVER_OPEN_VAR = _V.by_paper(_VE.OVER_OPEN_VAR, _YR)
+ROOT_INDEX = _V.by_paper(_VE.ROOT_INDEX, _YR)      # n-th root index size (em of the body size)
 OVER_LEAD = _VE.OVER_LEAD
 OVER_AFTER = _VE.OVER_AFTER
 
@@ -272,10 +273,11 @@ BOXED_GEOM = _V.by_paper(_BOXED, EXAM_YEAR_N, (config.get('EXAM_NO') or config.g
 def set_paper(year, no=''):
     """re-read the year rules above for another paper (the module reads EXAM_YEAR once at import); the formula audit
     lays out each KICE formula with its own paper's rules, as typesetting that paper does. EQ_OPS still overrides."""
-    global _YR, OVER_WIDE_BEFORE, OVER_OPEN_VAR, OPS_WIDE, EXAM_YEAR_N, BOXED_GEOM
+    global _YR, OVER_WIDE_BEFORE, OVER_OPEN_VAR, OPS_WIDE, EXAM_YEAR_N, BOXED_GEOM, ROOT_INDEX
     _YR = EXAM_YEAR_N = int(year)
     OVER_WIDE_BEFORE = _V.by_paper(_VE.OVER_WIDE_BEFORE, _YR) and config.get('EQ_OPS') != 'narrow'
     OVER_OPEN_VAR = _V.by_paper(_VE.OVER_OPEN_VAR, _YR)
+    ROOT_INDEX = _V.by_paper(_VE.ROOT_INDEX, _YR)
     OPS_WIDE = config.get('EQ_OPS') != 'narrow' if config.get('EQ_OPS') else _V.by_paper(_VE.OPS_WIDE, _YR, str(no).replace('월', ''))
     BOXED_GEOM = _V.by_paper(_BOXED, _YR, str(no).replace('월', ''))
 
@@ -1074,14 +1076,25 @@ def _layout(src, size, _toks=None):
                 x += {'digit': -0.022, 'open': -0.052, 'punct': 0.316, 'rel': 0.18, 'it': 0.008, 'bin': 0.13,
                       'cap': 0.008}.get(cls(last), 0.1) * size
             if t[2]:
-                # n-th root index, KICE (10 indices, 17 papers): 0.5 em (5.52 pt; one 6.0), origin
+                # n-th root index, KICE (10 indices, 17 papers): ROOT_INDEX em (5.52 pt to 2025, 6.0 in 2027), origin
                 # 0.2065 em right of the radical's, baseline 0.47 em above the body's (was 0.6 em at x+0, -0.45 em)
-                ib = layout(t[2], size * 0.5)
+                ib = layout(t[2], size * ROOT_INDEX)
                 b.add(ib, x + 0.2065 * size, -0.47 * size)
                 x += max(0.0, ib.w - 0.35 * size)
             rdy = S('sqrt.rad_dy', 0.076) * size
             sy = max(1.0, (body.asc + body.desc) / (0.95 * size)) if tall else 1.0
-            b.put(0xE05C, x, rdy - (sy - 1) * 0.0, rs * size, sy if tall else 1.087)    # KICE Tm 1.0 x 1.087 (449)
+            if tall and '\\frac' in t[1]:
+                # a root over a fraction: KICE stretches the radical from 0.172 em above the body to 0.145 em above
+                # its bottom, ink by the font's E05C box (-0.1963 .. 0.8018 em). KICE text matrices, all 5 such
+                # formulas (2022_9월, 2023_9월, 2025_9월 x2, 2025_수능; none in 2026~2027, so not checked on held-out
+                # papers): y-scale 28.08 / 26.28 pt, origin 4.81 / 3.36 below the baseline -> ink top 17.70 above
+                # in all 5, bottom 1.56~1.66 above the body's (mathtune/tmrad.py); before, the scale came from the
+                # body height and the origin stayed at the plain one, 4.2~5.7 pt too high (column tops 1.9~3.7 low)
+                top_, bot_ = body.asc + 0.172 * size, body.desc - 0.145 * size
+                H_ = (top_ + bot_) / (0.8018 + 0.1963)
+                b.put(0xE05C, x, -top_ + 0.8018 * H_, rs * size, H_ / (rs * size))
+            else:
+                b.put(0xE05C, x, rdy - (sy - 1) * 0.0, rs * size, sy if tall else 1.087)    # KICE Tm 1.0 x 1.087 (449)
             bx0 = x + S('sqrt.bar_dx', 0.93) * size * (rs if not tall else 1.0)
             ink = max(S('sqrt.bar_ink_above', 0.82) * size, body.asc + 0.08 * size)
             th = (BAR_INK[1] - BAR_INK[0]) * size
