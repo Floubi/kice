@@ -2099,6 +2099,13 @@ def auto_split(cv, it, items, k, q, stack, xl, xr):
 # split in an elective iff the room left is 211pt or more (6 of 6 splits at 252~575, 102 of 102 moves at <= 171;
 # leave-one-paper-out 106 of 108)
 Q_TOL, SPLIT_ROOM, HDR_ROOM = 2.0, 211.0, 280.0
+# KICE 국어 page budget: the common part takes 12 pages and each elective 4 (all 18 papers 2022~2027), every one ending
+# in its last page's right column. The two rules above miss in the direction that budget needs (2022~2026: header
+# rule 15 misses = 12 held back at room 291~466 + 3 set at 238~275; question rule 20 = 13 sent on with room to spare
+# + 7 kept that ran 0.2~2.0 over, work2/r4 HANDOFF). So with SRC_PAGES=0 build() turns decisions over, nearest to
+# its rule first, until the section ends in its last column. FLIP: decision key -> turned over.
+KOR_BUDGET = {'': 12, None: 12}      # elective name -> pages; any elective takes 4
+FLIP = {}
 # KICE 국어 question <보기> frames come in two spacings (line before -> first line / last line -> next): 43.0 / 35.4 in
 # every 수능 (5 of 5) and 4 of 10 mock papers, 46.3~47.3 / 34.0 in the other 6 mocks. PDF producer, creator, PDF version
 # and font set do not separate them (work2/boxmeta.py, results/boxmeta.json); by date they do: the mocks up to
@@ -3008,6 +3015,7 @@ def build(out):
                 MEMO['late'].append(tuple(tp))
 
         MEMO['late'] = []
+        MEMO['dec'] = []      # 국어 column decisions the page budget may turn over (build)
         next_col()
         report.update(questions=[], warnings=[])
         report.pop('headers', None)
@@ -3026,6 +3034,12 @@ def build(out):
             gap0 = SET_MIN if has_hdr else Q_MIN
             if styles.PROFILE['subject'] == '수학영역' or not s['PASSAGE']:
                 late_ = state['y'] is not None and state['y'] + gap0 + need > lim()   # a set never starts with a few lines left
+                if styles.PROFILE['subject'] != '수학영역' and not has_hdr and not SRC_PAGES:
+                    # 국어: a lone question (no header, no passage) is placed by the question rule below (Q_TOL, split,
+                    # page budget); this check counted its first line twice (18.38 stricter) and took no 2pt. With
+                    # SRC_PAGES it stays: there a question that does not fit its source column squeezes the page (is_late)
+                    # where the question rule would split an elective question the source keeps whole (sp31: 2 sections)
+                    late_ = False
             else:
                 # KICE 국어 starts a set (header and passage) under the last question only with HDR_ROOM or more left
                 # below its last baseline (165 decisions in 15 papers, work2/hdrfeat.py: 150 fit, leave-one-paper-out
@@ -3033,6 +3047,11 @@ def build(out):
                 late_ = state['y'] is not None and lim() - state['y'] < HDR_ROOM
                 if SRC_PAGES and tp_ is not None:
                     late_ = False       # the source's own column for the set wins over the rule (to_page did the rest)
+                elif not SRC_PAGES and state['y'] is not None:
+                    # the page budget (build) may turn this decision over; it ranks them by distance from the rule
+                    key_ = ('h', min(s['QS']))
+                    late_ = late_ != bool(FLIP.get(key_))
+                    MEMO['dec'].append(dict(key=key_, late=late_, margin=abs(lim() - state['y'] - HDR_ROOM), col=(cv.pages, state['col'])))
             if late_:
                 next_col()
             is_late(tp_)
@@ -3170,7 +3189,19 @@ def build(out):
                     tq_ = s.get('QPAGE', {}).get(n)
                     to_page(tq_)
                     top_ = state['y'] + gap - PITCH if state['y'] is not None else None
-                    if top_ is not None and top_ + height(q, x0, x1, {}) > lim() + Q_TOL and not foot_frame(q, top_):
+                    h_ = height(q, x0, x1, {}) if top_ is not None else 0.0
+                    nofit_ = top_ is not None and top_ + h_ > lim() + Q_TOL and not foot_frame(q, top_)
+                    flip_ = False
+                    if top_ is not None and not SRC_PAGES and rest is None:
+                        # the page budget (build) may turn this over too: send on a question that fits, or keep one
+                        # that runs a little past the foot
+                        flip_ = bool(FLIP.get(('q', n)))
+                        MEMO['dec'].append(dict(key=('q', n), late=nofit_ != flip_, margin=abs(lim() + Q_TOL - top_ - h_),
+                                                col=(cv.pages, state['col'])))
+                    if flip_:
+                        if not nofit_:
+                            next_col()
+                    elif nofit_:
                         # an elective question (35~45) that does not fit whole is split where at least SPLIT_ROOM is
                         # left: as many whole paragraphs / frames / pictures as fit stay, the rest opens the next column
                         if rest is None and n >= 35 and lim() - (state['y'] + gap) >= SPLIT_ROOM:
@@ -3255,7 +3286,57 @@ def build(out):
     report = {}
     MEMO.clear()                         # page-1 alignment: questions 2 and 4's rule places, found by the dry run
     dry = Canvas(); dry.dry = dry.layout = True
+    FLIP.clear()
     stats = run(dry, {})
+    qn_ = [n for s in sets for n in s['QS']]
+    budget = None
+    if not SRC_PAGES and styles.PROFILE['subject'] != '수학영역' and qn_ and config.get('KOR_BUDGET', '1') != '0':
+        budget = 12 if max(qn_) < 35 else 4 if min(qn_) >= 35 else None     # KOR_BUDGET note: common / an elective
+    def off(st):
+        # columns past (+) or short of (-) the section's last column; +0.5 when that column runs into the closing box
+        o = max(st) - (2 * budget - 1)
+        if o == 0 and CLOSING is not None and st[max(st)]['nb'] > Canvas.closing_box(dry, CLOSING or None) - 11.5:
+            o = 0.5
+        return o
+    tried, best = 0, None
+    while budget and tried < 12:
+        o_ = off(stats)
+        if best is None or abs(o_) < best[0]:
+            best = (abs(o_), dict(FLIP), dict(COL_PITCH))
+        if o_ == 0:
+            break
+        # turn over the decision nearest its rule in the direction the section needs: send on (it ends early) or keep
+        # here (it runs over). Bounds from KICE's own misses (Q_TOL note): headers held back up to 186 past the rule,
+        # set up to 42 short of it; questions sent on with up to 16 to spare, kept up to 2 over (+ Q_TOL)
+        late = o_ < 0
+        cand = [d for d in MEMO['dec'] if d['key'] not in FLIP and d['late'] != late and
+                d['margin'] <= ({('h', True): 190, ('h', False): 45, ('q', True): 20, ('q', False): 4}[d['key'][0], late])]
+        if cand:
+            pick = config.get('KOR_BUDGET_PICK', 'margin')
+            d = min(cand, key=(lambda d: d['margin']) if pick == 'margin' else (lambda d: MEMO['dec'].index(d)))
+            FLIP[d['key']] = True
+        elif not late:
+            # nothing to keep back: squeeze the column a question was sent on from, as KICE squeezes crowded columns
+            # (SQ_STEP note), by the steps its overflow needs over ~45 lines
+            sq = [d for d in MEMO['dec'] if d['key'][0] == 'q' and d['late'] and d['key'] not in FLIP and
+                  round((1 - COL_PITCH.get(d['col'], 1.0)) * PITCH0 / SQ_STEP) < SQ_MAX and d['margin'] <= 45 * SQ_STEP * SQ_MAX]
+            if not sq:
+                break
+            d = min(sq, key=lambda d: d['margin'])
+            k = min(SQ_MAX, round((1 - COL_PITCH.get(d['col'], 1.0)) * PITCH0 / SQ_STEP) + math.ceil(d['margin'] / (45 * SQ_STEP)))
+            COL_PITCH[d['col']] = (PITCH0 - SQ_STEP * k) / PITCH0
+        else:
+            break
+        dry = Canvas(); dry.dry = dry.layout = True
+        stats = run(dry, {})
+        tried += 1
+    if best is not None and abs(off(stats)) >= best[0] and (best[1] != FLIP or best[2] != COL_PITCH):
+        FLIP.clear(); FLIP.update(best[1])          # none of the later turns got closer: back to the best
+        COL_PITCH.clear(); COL_PITCH.update(best[2])
+        dry = Canvas(); dry.dry = dry.layout = True
+        stats = run(dry, {})
+    if budget and (FLIP or COL_PITCH):
+        print(f"page budget {budget}: turned over {sorted(FLIP)}, squeezed {COL_PITCH}, ends in column {max(stats)}", file=sys.stderr)
     capped = set()
     while SRC_PAGES and set(MEMO.get('late', [])) - capped:
         # the first page that let a question, header or passage run on past its source column is tightened one step,
@@ -3319,6 +3400,11 @@ def build(out):
             # the closing box takes the foot of the last right column: shared space stops 24pt above its rule
             top = Canvas.closing_box(dry, CLOSING or None)
             room = (top - 24.0 - stats[last]['nb']) / stats[last]['g']
+            if styles.PROFILE['subject'] != '수학영역':
+                # 국어: KICE gives the space under the last question one more equal share, down to 26 above the box
+                # (29 section-end columns with question gaps, 15 papers 2022~2026, work2/r4/secend.py: U0 26 median;
+                # last question's place |err|<=3 2 -> 16, sum |err| 1255 -> 139)
+                room = (top - 26.0 - stats[last]['nb']) / (stats[last]['g'] + 1)
             extra[last] = max(0.0, min(extra.get(last, 0.0), room))
     cv = Canvas(); cv.total = dry.pages
     # KICE's elective part is questions 35~45; a page that holds only those carries the elective's name

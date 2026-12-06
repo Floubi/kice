@@ -18,6 +18,8 @@ VARS = {
     'PITCH_SCALE': ('typeset', 'line pitch factor to fit a page budget'),
     'PAGE_PITCH': ('typeset', 'per-page pitch, "3:18.5,4:18.7"'),
     'SRC_PAGES': ('typeset', '국어: 0 = ignore the line files\' source places (PAGE:/COL:, HPAGE:/HCOL:, <<COLBREAK>>; default 1: start questions, set headers and passage parts in those columns, squeezing a page that overflows)'),
+    'KOR_BUDGET': ('typeset', "국어 with SRC_PAGES=0: 0 = no page budget (default 1: common 12 pages, an elective 4, decisions turned over until the section ends in its last column)"),
+    'KOR_BUDGET_PICK': ('typeset', "국어 page budget: which decision to turn over first, 'margin' (nearest its rule, default) or 'first'"),
     'SERIES_LINE': ('typeset', 'header series line (default from the style profile)'),
     'WORKBOOK_COL_W': ('typeset', 'workbook mode: one wide column of this width in pt (values/page.py); unset = KICE two-column page'),
     'SUBJECT_TITLE': ('typeset', 'title glyphs (default from the style profile)'),
