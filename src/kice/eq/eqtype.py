@@ -243,7 +243,7 @@ def gap(u0, u1):
 # EQ_OPS=narrow restores the older one (measurement only).
 # the era decides when re-typesetting an old paper: KICE papers up to 2024학년도 (and 2025 6월) set 87~95 % of formulas
 # narrow; the wide convention starts in 2025학년도 9월. New material (no year, or 2025 on) takes the current, wide one.
-OPS_WIDE = config.get('EQ_OPS') != 'narrow' if config.get('EQ_OPS') else _V.by_paper(_VE.OPS_WIDE, int(config.get('EXAM_YEAR', '2027') or 2027))
+OPS_WIDE = config.get('EQ_OPS') != 'narrow' if config.get('EQ_OPS') else _V.by_paper(_VE.OPS_WIDE, int(config.get('EXAM_YEAR', '2027') or 2027), (config.get('EXAM_SESSION') or '').replace('월', ''))
 WIDE_STEP = _VE.WIDE_STEP
 # ')' -> '≤': the table's 0.285 em is the wide papers' (2025_6월 1, 2025_수능 5: step 7.38~7.44pt); narrow papers set it
 # like ')' '=' / ')' '≥' (0.2: step 6.48 in 2022_수능 22 (가) and 2023_6월 2 of 2; 2023_수능 5.82 in 2) - our 2022 수능 22
@@ -271,7 +271,7 @@ def set_paper(year, no=''):
     _YR = EXAM_YEAR_N = int(year)
     OVER_WIDE_BEFORE = _V.by_paper(_VE.OVER_WIDE_BEFORE, _YR) and config.get('EQ_OPS') != 'narrow'
     OVER_OPEN_VAR = _V.by_paper(_VE.OVER_OPEN_VAR, _YR)
-    OPS_WIDE = config.get('EQ_OPS') != 'narrow' if config.get('EQ_OPS') else _V.by_paper(_VE.OPS_WIDE, _YR)
+    OPS_WIDE = config.get('EQ_OPS') != 'narrow' if config.get('EQ_OPS') else _V.by_paper(_VE.OPS_WIDE, _YR, str(no).replace('월', ''))
     BOXED_GEOM = _V.by_paper(_BOXED, _YR, str(no).replace('월', ''))
 
 
