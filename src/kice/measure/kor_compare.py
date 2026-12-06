@@ -13,6 +13,7 @@ KORDIR = os.path.abspath(config.get('KORDIR', 'kor'))
 os.makedirs('results', exist_ok=True); os.makedirs('out', exist_ok=True)
 HDR = re.compile(r'HEADER: \[(\d+)[～∼](\d+)\]')   # ∼ (U+223C): the 2028 예시 sample
 QNUM = re.compile(r'0\|(\d{1,2})\. ')
+FNUM = re.compile(r'q0*(\d+)\.lines\.txt$')
 
 
 def kice_pos(trace, sec, pages):
@@ -26,6 +27,10 @@ def kice_pos(trace, sec, pages):
                 continue
             m = HDR.match(t)
             key = ('h', int(m.group(1))) if m else (('q', int(QNUM.match(t).group(1))) if QNUM.match(t) else None)
+            # a numbered line inside a passage ('0|1. ...' in a dialogue or a list) is not the question: only
+            # the number of the file's own question counts
+            if key and key[0] == 'q' and key[1] != int(FNUM.search(k).group(1)):
+                continue
             if key is None or key in r:
                 continue
             y = collections.Counter(round(c[2], 2) for c in g).most_common(1)[0][0]   # '[' sits 0.24 off the line

@@ -9,8 +9,8 @@ The layout values were measured on KICE's 2022 to 2027 papers. When the 17 math 
 converted to line files and typeset again, every question lands on the same page and in the same column as in
 KICE's PDF, and 93.2% of them start within 3 pt of KICE's vertical position. Of the 9,390 formulas, 99.8% are built
 from the same glyphs as KICE's, and 76.5% of those glyphs are within 0.3 pt of where KICE put them. For the 18
-Korean papers (1,012 questions and 249 passage headers), with kice choosing every page and column break itself,
-96.3% of them land on KICE's page and column and 64.9% start within 3 pt. Details are under
+Korean papers (1,008 questions and 249 passage headers), with kice choosing every page and column break itself,
+96.6% of them land on KICE's page and column and 65.1% start within 3 pt. Details are under
 [Measuring against KICE](#measuring-against-kice).
 
 It is meant for teachers and students who make practice papers and want them to look like the real exam.
@@ -38,8 +38,9 @@ with it are practice material; do not present them as official KICE papers.
   (numbering, passage headers, markers such as ㉠ and their underlines, references to 〈보기〉, point values) and
   reports no errors on the 1,008 question files of KICE's 2022 to 2027 Korean papers. A third checker looks for colliding glyphs, and for drawn rules that touch other ink, in a finished PDF.
 - Suggests wording for math questions (`kice check phrase`): spacing and spelling such as 그 중 → 그중, and the
-  phrasing KICE has used since 2022, with how often and in which questions. It only suggests; on KICE's own 828
-  questions from 2022 on it suggests nothing. Spacing checks against 표준국어대사전 need `--fetch-dict`, which
+  phrasing KICE has used since 2022, with how often and in which questions. It only suggests. On the 828 questions of
+  KICE's 18 math papers from 2022 to 2027, each checked against usage counted without its own paper, it suggests
+  nothing. Spacing checks against 표준국어대사전 need `--fetch-dict`, which
   downloads the dictionary (CC BY-SA) into `KICE_CACHE`; it is not shipped.
 - Converts KICE PDFs you have into line files, and measures kice's output against them.
 
@@ -97,7 +98,7 @@ want for files converted from KICE PDFs.
 
 | Task | Command |
 |---|---|
-| Typeset line files into a PDF | `kice typeset OUT.pdf DIR [--style kice-math\|kice-kor] [--year Y] [--session 6월\|9월\|수능] [--auto-break 2] [--report r.json]` |
+| Typeset line files into a PDF | `kice typeset OUT.pdf DIR [--style kice-math\|kice-kor] [--year Y] [--session 6월\|9월\|수능\|예시] [--auto-break 2] [--report r.json]` |
 | Check, typeset and inspect your own questions in one run | `kice gen DIR OUT.pdf --year 2027` |
 | Check line files against KICE's writing conventions | `kice check gen FILE\|DIR` (math), `kice check kor FILE\|DIR` (Korean) |
 | Suggest KICE wording and spacing for math questions | `kice check phrase FILE\|DIR [--fetch-dict] [--hints]` |
@@ -160,7 +161,8 @@ Where kice deliberately differs from KICEDraw:
 
 No KICE papers are included. All numbers were measured with the Hancom fonts.
 
-Math, KICE's 2022 to 2027 papers (17 papers, 782 questions, 9,390 formulas). The last round of corrections was
+Math, KICE's papers from the 2022 June mock exam to the 2027 September mock exam (17 papers, 782 questions, 9,390
+formulas), and the 2027 수능 paper, which came out after the rest was measured. The last round of corrections was
 tuned on the 2022 to 2025 papers; on the 2026 and 2027 papers alone the 3 pt figure is 94.3%.
 
 | Measure | Result |
@@ -172,8 +174,9 @@ tuned on the 2022 to 2025 papers; on the 2026 and 2027 papers alone the 3 pt fig
 | Formulas built from the same glyphs as KICE's (`kice measure eq`) | 9,375 of 9,390 (99.8%) |
 | Glyphs in those formulas within 0.3 pt / 1 pt of KICE's position | 76.5% / 86.4% (of 33,357) |
 | Errors from the convention checker on KICE's own questions | 0 of 782 |
+| The 2027 수능 paper, measured once after all tuning: page and column / 3 pt / 10 pt | 46 of 46; 91.3% / 93.5% |
 
-Korean, KICE's 2022 to 2027 papers (18 papers; 1,261 items: 1,012 question starts and 249 passage headers such as
+Korean, KICE's 2022 to 2027 papers (18 papers; 1,257 items: 1,008 question starts and 249 passage headers such as
 [1～3]).
 The main numbers are for kice choosing every page and column break itself, the same test as for math. A line file
 converted from a KICE PDF also records KICE's page and column for each question; following those gives the second
@@ -181,21 +184,21 @@ column. The values were tuned on 2022 to 2026; the three 2027 papers were measur
 
 | Measure (`kice measure kor`) | kice's own breaks | KICE's breaks |
 |---|---|---|
-| Items on KICE's page and column | 96.3% | 98.3% |
-| Starting within 3 pt / 10 pt of KICE's vertical position | 64.9% / 72.1% | 76.0% / 85.8% |
-| Median distance | 0.6 pt | 0.3 pt |
+| Items on KICE's page and column | 96.6% | 98.6% |
+| Starting within 3 pt / 10 pt of KICE's vertical position (of all items; an item in another column counts as a miss) | 65.1% / 72.3% | 76.2% / 86.1% |
+| Median distance, over the items on KICE's page and column | 0.6 pt | 0.3 pt |
 | Sections with KICE's page count | 50 of 54 | 49 of 54 |
-| The 2027 papers alone: page and column / 3 pt / 10 pt | 93.5% / 65.0% / 71.5% | 90.2% / 73.4% / 79.4% |
+| The 2027 papers alone: page and column / 3 pt / 10 pt | 95.2% / 66.2% / 72.9% | 91.9% / 74.8% / 81.0% |
 | Errors from `kice check kor` on KICE's own question files | 0 of 1,008 | |
 
 The 10 pt figure is lower than for math because a Korean column holds a few long passages: when kice ends a
 column one line earlier or later than KICE, every question below it in that column moves by a line. Most of the
-remaining difference is where KICE leaves space at the foot of a column, which varies between papers with the same
-content and follows no rule we could measure.
+remaining difference is where KICE leaves space at the foot of a column, which varies from paper to paper even for
+columns filled the same way, and follows no rule we could measure.
 
 2028, provisional: KICE's sample papers for the 2028 exam (one paper each, 45 Korean and 30 math questions), which
-were also used to set the 2028 values. Korean: 16 of 16 pages, every question on KICE's page and column, 60.7% /
-75.0% within 3 pt / 10 pt with kice's own breaks (76.8% / 89.3% with KICE's). Math: 12 of 12 pages, 30 of 30 on
+were also used to set the 2028 values. Korean: 16 of 16 pages, all 56 items (45 questions and 11 passage headers)
+on KICE's page and column, 60.7% / 75.0% within 3 pt / 10 pt with kice's own breaks (76.8% / 89.3% with KICE's). Math: 12 of 12 pages, 30 of 30 on
 KICE's page and column, 73.3% within 3 pt. These will be measured again on the first 2028 mock exam.
 
 To run the measurements yourself, set `KICE_CORPUS` to a folder that contains:
