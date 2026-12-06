@@ -71,7 +71,9 @@ check('A7 U+2033 has a glyph', EQ.unknown_commands("f''(x)"), [])
 _bb = [g for g in _L(r'|\frac{a}{b}|').glyphs if g[0] == 0xE101]
 check('A8 bars round a fraction grow like brackets (y-scale > 2)', [round(g[4], 2) > 2 for g in _bb], [True, True])
 check('A8 flat bars unchanged', _L('|x|+|y|').glyphs, _L(r'|x|+|y|').glyphs)
-check('A8 sequential bars: second bar not an opener', [round(g[4], 2) for g in _L(r'\sum_{k=1}^{6} |a_{k}|=6+\sum_{k=1}^{6} |a_{2k}|').glyphs if g[0] == 0xE101], [1.0] * 4)
+# the bars pair up round 'a_{k}' (not round '=6+\sum'): bracket size with a subscript inside, KICE Tm y 13.5 / 11.04
+# for all 4 bars of this formula (2023_6월; mathtune/tmbar.py); a sum inside would stretch them over 2
+check('A8 sequential bars: second bar not an opener', [round(g[4], 2) for g in _L(r'\sum_{k=1}^{6} |a_{k}|=6+\sum_{k=1}^{6} |a_{2k}|').glyphs if g[0] == 0xE101], [1.22] * 4)
 _sp = [g for g in _L(r'\left(\frac{1}{2}\right)^{n}').glyphs if g[0] == 0xE0F2][0]
 check('A9 script after (fraction) 1.10 em up (KICE 1.102~1.107)', round(-_sp[2] / 11.04, 2) in (1.10, 1.11), True)
 _sp = [g for g in _L(r'(x+1)^{2}').glyphs if g[3] < 9][0]

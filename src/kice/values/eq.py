@@ -3,7 +3,7 @@ eqtype reads these; the year rules go through kice.values.by_paper (the year, el
 The long measurement notes stay next to the code in eq/eqtype.py. New value: add it to KEYS and PROV."""
 
 WIDE_STEP = 0.125                     # wide operator convention: gaps after relations / around + - x widen by 1/8 em
-OPS_WIDE = {2022: False, 2023: False, 2024: False, 2025: True, 2026: True, 2027: True}   # wide from 2025학년도 (EQ_OPS overrides)
+OPS_WIDE = {2022: False, 2023: False, 2024: False, (2025, '6'): False, 2025: True, 2026: True, 2027: True}   # wide from 2025학년도 9월 (EQ_OPS overrides)
 NARROW_PAIR = {'E045,2264': 0.2}      # ')' -> '<=' in narrow papers
 OVER_WIDE_BEFORE = {2022: False, 2023: False, 2024: False, 2025: False, 2026: False, 2027: True}  # +WIDE_STEP before an overline
 OVER_OPEN_VAR = {2022: 0.167, 2023: 0.167, 2024: 0.167, 2025: 0.045, 2026: 0.045, 2027: 0.045}  # '(' before \overline{X}
@@ -21,7 +21,7 @@ KEYS = ['WIDE_STEP', 'OPS_WIDE', 'NARROW_PAIR', 'OVER_WIDE_BEFORE', 'OVER_OPEN_V
 # script: the author's measuring script, not shipped
 PROV = {
     'WIDE_STEP': dict(papers=['2025_9월~2027_9월'], n="measured formulas: 'p+' step 0.614 -> 0.739 em, '=2' 0.181 -> 0.304", rule='mode', script='widecls.py'),
-    'OPS_WIDE': dict(papers=['2027_9월', '2027_6월', '2026', '2025_9월'], n='share of wide formulas 45~60 % from 2025_9월, majority in 2027', rule='latest', script='wideper.py'),
+    'OPS_WIDE': dict(papers=['2027_9월', '2027_6월', '2026', '2025_9월', '2025_6월'], n='share of wide formulas 45~60 % from 2025_9월, majority in 2027; 2025_6월 narrow: operator gaps (rel->digit/open/cap/fn, digit/it->bin) 57 of 57 narrow (mathtune/pairs2.py)', rule='latest; a paper before the change keeps narrow', script='wideper.py'),
     'NARROW_PAIR': dict(papers=['2023_수능', '2023_6월', '2022_수능'], n='2+2+1 steps', rule='mode', script='pairdiff.py'),
     'OVER_WIDE_BEFORE': dict(papers=['2027'], n='rel 7 of 7 (+1.32~1.39 pt); 2022~2026 rel 47 / bin 29 all 0', rule='latest', script='overgap.py'),
     'OVER_OPEN_VAR': dict(papers=['2025_9월', '2024_9월', '2022_9월'], n='2 (latest) / 1 / 2', rule='latest', script='overgap.py'),

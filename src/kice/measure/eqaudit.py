@@ -3,7 +3,7 @@ compared glyph by glyph.
   1. structure: does our glyph multiset (code, size) equal KICE's?  no -> the LaTeX or eqtype's code map is off
   2. shape (structure equal only): after the best translation, each glyph's residual dx/dy; width error
 Grouped by the constructs in the formula; single-construct formulas isolate one construct's error.
-usage: [EQGOLD=gold.jsonl] python -m kice.measure.eqaudit [OUT.json]"""
+usage: [EQGOLD=gold.jsonl] [EXAM_YEAR=Y] python -m kice.measure.eqaudit [OUT.json]  (Y: every paper with year Y's rules)"""
 import sys, os, json, re, collections, statistics as st, difflib
 from kice import config   # every environment switch is listed in kice/config.py
 from kice import paths
@@ -54,6 +54,11 @@ def main():
         if r['pdf'] not in PAPERS: continue
         t = r['latex']
         if not t or t.startswith('!ERR'): err += 1; continue
+        if not config.get('EXAM_YEAR'):
+            # each formula with its own paper's year rules (wide operators, overlines, blank boxes), as typesetting
+            # that paper does; EXAM_YEAR=Y lays every paper out with Y's rules (before 2026-12: all as 2027)
+            y_, s_ = r['pdf'].split('_')[:2]
+            E.set_paper(y_, s_)
         n += 1
         size = max((g[3] for g in r['glyphs']), key=[g[3] for g in r['glyphs']].count)
         size = 11.04 if (abs(size - 11.04) < 0.2 or any(abs(g[3] - 11.04) < 0.2 for g in r['glyphs'])) else size

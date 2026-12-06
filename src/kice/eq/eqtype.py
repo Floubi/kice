@@ -119,6 +119,11 @@ OPNAMES = ('exp', 'arcsin', 'arccos', 'arctan', 'sinh', 'cosh', 'tanh', 'coth', 
 # pairs2.json: per-pair gap = the MODE over 45k measured KICE formulas (Hancom's gaps are discrete, other values
 # are author-typed spaces), falling back to the first table (pairs.json, medians within one text span)
 PAIRS = json.load(open(paths.data('eq', 'pairs2.json'), encoding='utf-8'))
+# upright capitals F G P Q R sit 0.065 em above the digit baseline like A B C (the table had F G P at half that,
+# Q R missing). KICE base-size glyphs vs the median digit/italic baseline of their formula, 2022~2025 (tune):
+# F 37/37, G 2/2, P 111/120, Q 37/39, R 3/3 at -0.065 +-0.003; 2026~2027 the same (mathtune/capdy). The prime
+# after any capital stays 0.73 pt under the capital's origin (KICE 84 of 84), i.e. on the baseline (prime code).
+PAIRS['dy'].update({f'{ord(c):04X}': -0.066 for c in 'FGPQR'})
 # corrections from the measured KICE formulas (structure-equal formulas; KICE step = origin to origin):
 #   'n,t' 0.616 was a bad mode ('\sin t' 1.157 em vs KICE 0.668, 3 of 3) -> the fn,it class gap 0.127
 #   'a\cos' no pair (cpair it,fn 0.214) -> as 'a\sin' 0.075 (KICE step 0.598, 4 of 4)
@@ -243,7 +248,7 @@ def gap(u0, u1):
 # EQ_OPS=narrow restores the older one (measurement only).
 # the era decides when re-typesetting an old paper: KICE papers up to 2024학년도 (and 2025 6월) set 87~95 % of formulas
 # narrow; the wide convention starts in 2025학년도 9월. New material (no year, or 2025 on) takes the current, wide one.
-OPS_WIDE = config.get('EQ_OPS') != 'narrow' if config.get('EQ_OPS') else _V.by_paper(_VE.OPS_WIDE, int(config.get('EXAM_YEAR', '2027') or 2027))
+OPS_WIDE = config.get('EQ_OPS') != 'narrow' if config.get('EQ_OPS') else _V.by_paper(_VE.OPS_WIDE, int(config.get('EXAM_YEAR', '2027') or 2027), (config.get('EXAM_SESSION') or '').replace('월', ''))
 WIDE_STEP = _VE.WIDE_STEP
 # ')' -> '≤': the table's 0.285 em is the wide papers' (2025_6월 1, 2025_수능 5: step 7.38~7.44pt); narrow papers set it
 # like ')' '=' / ')' '≥' (0.2: step 6.48 in 2022_수능 22 (가) and 2023_6월 2 of 2; 2023_수능 5.82 in 2) - our 2022 수능 22
@@ -261,7 +266,20 @@ WIDE_BIN = (0xE048, 0xE046, 0xD7)          # + - ×
 EXAM_YEAR_N = int(config.get('EXAM_YEAR', '2027') or 2027)
 # KICE blank boxes by paper (side padding, top above baseline, bottom below; em): medians of 3~8 boxes each
 _BOXED = _VE.BOXED
-BOXED_GEOM = _V.by_paper(_BOXED, EXAM_YEAR_N, config.get('EXAM_NO', '').replace('월', ''))
+BOXED_GEOM = _V.by_paper(_BOXED, EXAM_YEAR_N, (config.get('EXAM_NO') or config.get('EXAM_SESSION') or '').replace('월', ''))
+
+
+def set_paper(year, no=''):
+    """re-read the year rules above for another paper (the module reads EXAM_YEAR once at import); the formula audit
+    lays out each KICE formula with its own paper's rules, as typesetting that paper does. EQ_OPS still overrides."""
+    global _YR, OVER_WIDE_BEFORE, OVER_OPEN_VAR, OPS_WIDE, EXAM_YEAR_N, BOXED_GEOM
+    _YR = EXAM_YEAR_N = int(year)
+    OVER_WIDE_BEFORE = _V.by_paper(_VE.OVER_WIDE_BEFORE, _YR) and config.get('EQ_OPS') != 'narrow'
+    OVER_OPEN_VAR = _V.by_paper(_VE.OVER_OPEN_VAR, _YR)
+    OPS_WIDE = config.get('EQ_OPS') != 'narrow' if config.get('EQ_OPS') else _V.by_paper(_VE.OPS_WIDE, _YR, str(no).replace('월', ''))
+    BOXED_GEOM = _V.by_paper(_BOXED, _YR, str(no).replace('월', ''))
+
+
 _NOBLANK = [False]           # inside \boxed the label is not padded again as an unboxed blank
 
 
@@ -494,7 +512,6 @@ def tokens(src, rm=False):
     ('cases', [rows]) | ('text', str) | ('space', em) | ('prime',)"""
     src = _norm(src)
     out, i = [], 0
-    plain_bars = set()          # closing bars of flat bar pairs (see the '|' branch)
     angle = False               # after \angle the capitals are points (KICE lines: 231 of 231)
     trig = False                # '\sin A': a lone capital after sin/cos/tan is an angle variable (7 of 7)
     while i < len(src):
@@ -701,17 +718,17 @@ def tokens(src, rm=False):
                 j += 1
             out.append(('text', src[i:j]))
             i = j
-        elif c == '|' and i not in plain_bars and _bar_close(src, i) > 0 and re.search(
-                r'\\[dt]?frac|\\sum|\\int|\\lim', src[i + 1:_bar_close(src, i)]):
-            # a bare bar pair round a fraction / sum / integral / lim grows like a bracket pair: KICE's
-            # 'g(x)=|f(\frac{2}{1+e^{-x}})|' (2026_6월 p16) sets its bars exactly like the parentheses inside (origin
-            # 0.5 em down); before, the bars stayed text-size. Flat contents keep the plain glyph.
+        elif c == '|' and _bar_close(src, i) > 0:
+            # a flat bar pair is a bracket pair too: KICE sizes and shifts its bars exactly like parentheses by
+            # what is inside (Tm y 11.28 / origin -0.027 em plain 42 of 42, 13.5 / +0.131 with a subscript, 13.5 /
+            # -0.071 round an arrow; mathtune/tmbar.py, first 40 bar formulas per kind). Before: the plain glyph on the
+            # baseline, 0.30 pt low plain, 1.44 pt high round 'a_{m}', 0.79 pt low round an arrow (284 bars).
+            # Round a fraction / sum / integral / lim they grow the same way: 'g(x)=|f(\frac{2}{1+e^{-x}})|' (2026_6월
+            # p16) sets its bars exactly like the parentheses inside (origin 0.5 em down)
             j = _bar_close(src, i)
             out.append(('paren', '|', src[i + 1:j], '|', False))
             i = j + 1
         else:
-            if c == '|' and i not in plain_bars and _bar_close(src, i) > 0:
-                plain_bars.add(_bar_close(src, i))      # its closing bar stays a plain bar too
             i += 1
             if c in 'jo' and not rm:
                 # KICE's italic set has no j / o (never used in 17 papers; the code-point pattern gives E0EE / E0F3,
@@ -956,7 +973,8 @@ def _layout(src, size, _toks=None):
             x += (0.22 if last is not None and 0xE000 <= last <= 0xE019 else -0.014 if last == 0x46
                   else 0.068 if last is not None and cls(last) == 'cap' else 0.128) * size
             # after an upright capital the prime sits 0.73 pt (0.066 em) under the capital's origin, which is raised by
-            # dy(c): on the baseline after A B M, 0.37 pt under it after F G P (KICE 106 of 107)
+            # dy(c) = -0.066 for every measured capital: the prime is on the digit baseline (KICE F' 22 of 24 within
+            # 0.01 pt, 2022~2027; the old 0.37 pt drop after F G P came from their half-size dy, now corrected above)
             py = (dy(last) + 0.066) * size if last is not None and 0x41 <= last <= 0x5A else 0.0
             np_ = 1
             while k + 1 < len(toks) and toks[k + 1][0] == 'prime':
@@ -1285,6 +1303,12 @@ def _layout(src, size, _toks=None):
                 psz, ddy = ((1.211, 0.095) if has_sub and has_sup else (1.106, 0.131) if has_sub
                             else (1.091, -0.065) if has_sup else (1.011, -0.027))
                 sy = None
+                if not small and any(g[0] == 0xE06E for g in bi.glyphs):
+                    # an arrow inside ('|\overrightarrow{AB}|', '(\overrightarrow{PQ}\cdot ...)'): KICE's Tm y-scale
+                    # 1.223 (13.5 / 11.04) and the origin 0.071 em up (first 80 arrow formulas of the 17 papers: bars 74 of 74 and
+                    # parentheses 44 of 48 scaled ones at -0.071 / -0.076 em, the modes 0.05 pt apart; mathtune/tm.py).
+                    # Before: the plain size, 0.49 pt low (parentheses) / 0.79 pt low (bars)
+                    sy, ddy = 1.223, -0.071
             # KICE scales brackets in y only (PDF Tm 1.0 x 1.022 / 1.223 / 1.19 / 2.337 ...): the sizes above are the
             # text layer's geometric mean, so the vertical scale is their square and the advance stays unscaled (pscale 1.0)
             if sy is None:
