@@ -101,7 +101,8 @@ def split_question(d):
     for ln, t in paragraphs(d['question']):
         box = next((b for b in reversed(stack) if b is not None), None)
         if t.startswith('<<BOX'):
-            nb = (t[5:].strip(' >'), []); boxes.append(nb); stack.append(nb); open_stem = False; continue
+            # the box name without the converter's pitch / size (<<BOX 보기 p=17.60 s=10.45>>, 2028 sample)
+            nb = (re.sub(r'\s*\b[ps]=[\d.]+', '', t[5:].strip(' >')).strip(), []); boxes.append(nb); stack.append(nb); open_stem = False; continue
         if t.startswith('<<TABLE') or t.startswith('<<RTABLE'):
             stack.append(None); open_stem = False; continue
         if t.startswith('<<END'):
@@ -285,7 +286,7 @@ def check_question(q, ctx):
     return out
 
 
-def check_set(hq, mem):
+def check_set(hq, mem, year=None):
     """header wording and range, passage markers (order, once each, underlined), (가)(나) parts"""
     out = []
     def e(lvl, ln, msg, q=hq): out.append((lvl, q['path'], ln, msg))
@@ -296,9 +297,13 @@ def check_set(hq, mem):
         e('ERROR', hl, "묶음 머리는 '[n～m] 다음 글을 읽고 물음에 답하시오.' 꼴로")
         return out
     a, tl, b, body = int(m.group(1)), m.group(2), int(m.group(3)), m.group(4)
-    if tl != '～':
+    if year and year >= 2028:
+        if tl != '∼':                            # provisional: the 2028 sample, 11 of 11
+            e('WARN', hl, "범위 물결은 '∼'(2028 예시 11개 모두, 잠정)")
+    elif tl != '～':
         e('WARN', hl, "범위 물결은 '～'(평가원 207개 중 204; '~' 3개)")
-    if not body.endswith('물음에 답하시오.'):
+    # a header broken inside a word ('답하⏎시오.', 2028 sample 28) reads as one word
+    if not re.sub(r'\s', '', body).endswith('물음에답하시오.'):
         e('ERROR', hl, "묶음 머리는 '물음에 답하시오.'로 끝냄(평가원 2022~2026 207개 모두)")
     if not re.match(r'(다음|\(가\))', body):
         e('ERROR', hl, "묶음 머리는 '다음 …' 또는 '(가)는 …'으로 시작(평가원 2022~2026 207개 모두)")
@@ -350,7 +355,7 @@ def check_dir(dirpath, year=None, section=None):
         P = ' '.join(body_text(q['passage']) for q in mem)
         ctx = {'passage': P, 'img': any(has_img(q['passage']) for q in mem), 'set': hq is not None, 'pic': pic_markers(mem),
                'brackets': {b[0] for q in mem for b in q['brackets']}}
-        if hq: out += check_set(hq, mem)
+        if hq: out += check_set(hq, mem, year)
         for q in mem: out += check_question(q, ctx)
     if section:
         lo, hi, n3 = SECTIONS[section]
@@ -402,7 +407,7 @@ def main(argv=None):
             hq = q if q['header'] else None
             ctx = {'passage': body_text(q['passage']), 'img': has_img(q['passage']), 'set': hq is not None, 'pic': pic_markers([q]),
                    'brackets': {b[0] for b in q['brackets']}}
-            res = (check_set(q, [q]) if hq and re.match(r'^\[(\d+)' + TILDE + r'\1\]', q['header']) else []) + check_question(q, ctx)
+            res = (check_set(q, [q], y) if hq and re.match(r'^\[(\d+)' + TILDE + r'\1\]', q['header']) else []) + check_question(q, ctx)
             nfile += 1
         for lvl, f, ln, msg in res:
             print('%s %s:%d %s' % (lvl, os.path.relpath(f) if not os.path.isabs(p) else f, ln, msg))

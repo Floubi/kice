@@ -112,6 +112,7 @@ def glyph_style(ch, key):
 
 PW, PH = 842, 1191
 from kice.values.page import COLS, TEXT_X, DISP_X   # column edges, text / display indents (values table)
+from kice.values.page import MATH_SLOT_2028, COL_NUM_2028, SAMPLE_2028 as S28   # 2028 (provisional, values table)
 TOP, BOTTOM = 160.4, 1068.0
 # Vertical rhythm measured on KICE 2025 수능 국어 (baseline to baseline unless noted)
 # Numbers below are 16-exam measurements.
@@ -374,7 +375,18 @@ except ValueError:
 # 2023's papers apart; unset, 2023 counts as its majority (6월·9월). The next line under it is 20.6 rather than 20.17:
 # the same 13.5pt number (0.65 x 13.5 + its 0.15 x 13.5 below the baseline)
 EXAM_SESSION = config.get('EXAM_SESSION', '')
-BIG_NUM = EXAM_YEAR <= 2022 or (EXAM_YEAR == 2023 and EXAM_SESSION != '수능')
+# 2028학년도 on (provisional, 잠정: measured on KICE's 2028학년도 예시문항 only, 국어 16 pages / 수학 12 pages):
+# one booklet. 국어 1~45 with no elective part (화법과 작문 / 언어와 매체 merged into the common part, no subject name
+# on any page), 수학 1~30 (공통 + 확률과 통계) on 12 pages with no elective page. Body pitch and line starts are the
+# 2027 ones (sample: 국어 18.4, 수학 19.0 pt, the same x).
+ONE_BOOKLET = EXAM_YEAR >= 2028
+# EXAM_SESSION=예시: the 예시문항 file's own page furniture (no 홀수형 box, '…예시문항 문제지' series line in 태고딕,
+# its 교시 stadium, footer page box, closing box, the blue copyright line); everything else stays as in 2027
+SAMPLE = EXAM_SESSION == '예시'
+if ONE_BOOKLET:
+    # 국어: a question opening a column sits on the set header's line, 167.4 (2028 예시 13 of 13; 2022~2027 168.54~168.66)
+    COL_NUM = COL_NUM_2028
+BIG_NUM =EXAM_YEAR <= 2022 or (EXAM_YEAR == 2023 and EXAM_SESSION != '수능')
 NUM_SIZE, NUM_PITCH = (13.5, 6.84) if BIG_NUM else (13.0, 6.55)
 NUM_TEXT = (18.84, 25.68) if BIG_NUM else (18.24, 24.78)
 if not MATH:
@@ -675,7 +687,7 @@ class Canvas:
         self.coltop = False         # the next line set opens a column
         self.subject = {}           # page number -> '(언어와 매체)' / '(화법과 작문)' on elective pages
         self.titled = {1}           # pages that open with KICE's title block (page 1; math: an elective's first page)
-        self.form = '홀수형'         # text of the form box; '' draws none
+        self.form = '' if SAMPLE else '홀수형'     # text of the form box; '' draws none (the 예시문항 file has none)
         self.rep_q = None           # REPORT: the record of the question being set (real pass only)
 
     def note_bot(self, v):
@@ -702,13 +714,25 @@ class Canvas:
         # top right to the bottom left; 신명 견명조 12pt at 95 %. The page number starts at 399.9 (digit pitch
         # 7.74, baseline 1093.68); the total ends at 441.6 (pitch 7.32, baseline 1100.88), so a one-digit
         # total sits where KICE's second digit does.
-        sh.draw_rect(fitz.Rect(395.7, 1082.1, 446.22, 1104.12)); sh.draw_line((446.22, 1082.1), (395.7, 1104.12))
+        # 예시문항 (provisional): the box 1.38 lower (y 1083.48~1105.5), its digits (a narrower face, GG_Medium 12pt)
+        # 1.44 lower at pitch 6.0 / 6.12, the total ending at 442.14 (국어 p1~p16, 수학 p1~p12 the same)
+        dy = S28['page_box_dy'] if SAMPLE else 0.0
+        sh.draw_rect(fitz.Rect(395.7, 1082.1 + dy, 446.22, 1104.12 + dy)); sh.draw_line((446.22, 1082.1 + dy), (395.7, 1104.12 + dy))
         sh.finish(width=0.36); sh.commit()
-        for i, ch in enumerate(str(n)):
-            self.text(399.9 + i * 7.74, 1093.68, ch, 'pn', 12)
-        tot = str(TOTAL or self.total or n)
-        for i, ch in enumerate(tot):
-            self.text(441.6 - (len(tot) - i) * 7.32, 1100.88, ch, 'pn', 12)
+        if SAMPLE:
+            (x0, p0, b0), (x1, p1, b1) = S28['page_no'], S28['page_total']
+            for i, ch in enumerate(str(n)):
+                self.text(x0 + i * p0, b0, ch, 'pn', 12)
+            tot = str(TOTAL or self.total or n)
+            for i, ch in enumerate(tot):
+                self.text(x1 - (len(tot) - i) * p1, b1, ch, 'pn', 12)
+            self.copyright()
+        else:
+            for i, ch in enumerate(str(n)):
+                self.text(399.9 + i * 7.74, 1093.68, ch, 'pn', 12)
+            tot = str(TOTAL or self.total or n)
+            for i, ch in enumerate(tot):
+                self.text(441.6 - (len(tot) - i) * 7.32, 1100.88, ch, 'pn', 12)
         # KICE's "국어 영역" is a picture. Its four glyphs are 신명 신그래픽 emboldened by 0.0167em all round
         # (overlap 0.972, ink 1.001 against the picture; plain 신그래픽 0.725, 태그래픽 0.632). Size, width
         # and glyph origins below make each glyph's ink box fall on the picture's.
@@ -742,9 +766,21 @@ class Canvas:
         num = str(di - min(self.subject) + 1) if di in self.subject else str(n)
         pa = [FONTS[glyph_style(ch, 'pn')[0]].glyph_advance(ord(ch)) * 33 * 0.9 for ch in num]
         nx = 87.9 if int(num) % 2 == 0 else 754.06 - sum(pa)
-        for ch, a in zip(num, pa):                         # 신명 견명조 33pt at 90 %, baseline 135.12
-            self.text(nx, 135.12, ch, 'pn', 33, sx=0.9)
+        for ch, a in zip(num, pa):                         # 신명 견명조 33pt at 90 %, baseline 135.12 (예시 134.88)
+            self.text(nx, S28['top_no_base'] if SAMPLE else 135.12, ch, 'pn', 33, sx=0.9)
             nx += a
+
+    COPYRIGHT = '이 문제지에 관한 저작권은 한국교육과정평가원에 있습니다.'
+
+    def copyright(self):
+        """the blue line under the footer box of the 예시문항 file (provisional): GulimChe 10.02pt, colour (0.047, 0.047,
+        1.0), from x 495.48 at baseline 1113.96, Hangul pitch 9.79, space and '.' 4.87 (KICE's 2027 PDFs carry the same
+        line, never drawn here). No 굴림 here: 중고딕 fitted to that pitch."""
+        x, base, size, ph, po, rgb = S28['copyright']
+        for c in self.COPYRIGHT:
+            if c != ' ':
+                self.glyph_path(x, base, c, 'jg', size, 0.95, 0.0, color=rgb)
+            x += ph if 0xac00 <= ord(c) <= 0xd7a3 else po
 
     # glyph ink boxes of '제1교시' and '홀수형' on KICE's first page (identical on 2024~2026 수능 p1, 600 dpi):
     # KICE sets them taller than their width suggests (about 1.2x vertical), so each glyph is fitted to its box
@@ -758,18 +794,21 @@ class Canvas:
         # 16.92 tall and 9.0 wide (2026 수능 p1, 600 dpi), i.e. 20.97pt at 0.851, set on KICE's pitches:
         # Hangul 17.82, digits and Latin 11.16, space 8.95, centred on 420.95 at baseline 134.1
         line = SERIES_LINE
-        S, SXL = 20.97, 0.851
-        adv_ = lambda c: 8.95 if c == ' ' else 17.82 if 0xac00 <= ord(c) <= 0xd7a3 else 11.16
-        w = sum(adv_(c) for c in line[:-1]) + FONTS['dn'].glyph_advance(ord(line[-1])) * S * SXL
-        x = 420.95 - w / 2
-        for c in line:
-            if c != ' ':
-                self.text(x, 134.1, c, 'dn', S, sx=SXL, st=(1, 1, 0, 0.05, 0))
-            x += adv_(c)
-        sh = self.page.new_shape()
-        sh.draw_rect(fitz.Rect(88.4, 158.5, 179.1, 189.7), radius=0.5); sh.finish(width=KICE_FRAME); sh.commit()
-        for c, box in zip(styles.PROFILE['period'], KYOSI_INK):
-            self.fit_glyph(c, face(c, 'b'), box, KYOSI_W)
+        if SAMPLE:
+            self.series_sample()
+        else:
+            S, SXL = 20.97, 0.851
+            adv_ = lambda c: 8.95 if c == ' ' else 17.82 if 0xac00 <= ord(c) <= 0xd7a3 else 11.16
+            w = sum(adv_(c) for c in line[:-1]) + FONTS['dn'].glyph_advance(ord(line[-1])) * S * SXL
+            x = 420.95 - w / 2
+            for c in line:
+                if c != ' ':
+                    self.text(x, 134.1, c, 'dn', S, sx=SXL, st=(1, 1, 0, 0.05, 0))
+                x += adv_(c)
+            sh = self.page.new_shape()
+            sh.draw_rect(fitz.Rect(88.4, 158.5, 179.1, 189.7), radius=0.5); sh.finish(width=KICE_FRAME); sh.commit()
+            for c, box in zip(styles.PROFILE['period'], KYOSI_INK):
+                self.fit_glyph(c, face(c, 'b'), box, KYOSI_W)
         k, c0 = 1.452, 421.15
         dx = -97.0 if sub else 0.0
         for ch, tx, ddx in zip(SUBJECT_TITLE, TITLE_XS, styles.PROFILE.get('title_dx_first', (0, 0, 0, 0))):
@@ -783,6 +822,26 @@ class Canvas:
             sh.draw_rect(fitz.Rect(673.3, 165.5, 754.0, 209.5), radius=2.7 / 44.0); sh.finish(width=KICE_FRAME); sh.commit()
             for c, box in zip(self.form, FORM_INK):
                 self.fit_glyph(c, 'hf', box, FORM_W)
+
+    def series_sample(self):
+        """the 예시문항 file's first page (provisional; 2028 국어 p1 and 수학 p1 the same): series line
+        '…예시문항 문제지' in a 태고딕 face 21pt (no longer 디나루), pitches Hangul 18.32, digits 11.83, space 10.47,
+        centred on 420.91 at baseline 134.1 (KICE x 216.66~625.15); '제n교시' 19.98pt 견명조-like with the digit at
+        21pt, origins 98.76 / 122.82 / 138.6 / 157.56 at baseline 181.2, in a 0.54 stadium x 87.9~187.08,
+        y 158.46~189.66. The title is drawn as in 2027 (KICE's text 42.9pt at x 340.98~501.02, baseline 189.78)."""
+        line = SERIES_LINE if config.get('SERIES_LINE') else SERIES_LINE.replace(' 문제지', ' 예시문항 문제지')
+        c0, base, size, ph, pd, ps = S28['series']
+        adv_ = lambda c: ps if c == ' ' else ph if 0xac00 <= ord(c) <= 0xd7a3 else pd
+        x = c0 - sum(adv_(c) for c in line) / 2
+        for c in line:
+            if c != ' ':
+                self.text(x, base, c, 'tg', size, sx=ph / size)
+            x += adv_(c)
+        sh = self.page.new_shape()
+        sh.draw_rect(fitz.Rect(*S28['period_box']), radius=0.5); sh.finish(width=0.54); sh.commit()
+        zh, zd = S28['period_size']
+        for c, x in zip(styles.PROFILE['period'], S28['period_x']):
+            self.text(x, S28['period_base'], c, face(c, 'b'), zd if c.isdigit() else zh, sx=0.95)
 
     def fit_glyph(self, ch, key, box, w):
         """One glyph drawn as a path whose ink (outline thickened by a w pt stroke) fills box exactly."""
@@ -801,25 +860,35 @@ class Canvas:
         '*' at +15.0 from the top rule, items +22.2, wrapped lines +16.5, next item +22.2; ◦ at x 446.52, text at
         459.18. nxt: the elective named in the second item ('화법과 작문') or None for the very last page."""
         Z = 10.72
+        # 예시문항 (provisional, 국어 p16 and 수학 p12 the same): 10.98pt, box x 436.38~754.2, '*' and ◦ at 443.64,
+        # text at 454.55; '*' +18.12 under the top rule, item +21.48, wrapped line +16.56, 9.0 to the bottom rule;
+        # the first line ends at 745.48
+        if SAMPLE:
+            Z, BX0, BX1, XS, XO, XT, D0, DI, DW, DB, END = S28['closing']
+        else:
+            BX0, BX1, XS, XO, XT, D0, DI, DW, DB, END = 436.56, 754.02, 449.04, 446.52, 459.18, 15.0, 22.2, 16.5, 10.14, 744.05
         items = [['답안지의 해당란에 필요한 내용을 정확히 기입(표기)했는지 확인', '하시오.']]
         if nxt:
             items.append([f'이어서, 「**선택과목({nxt})**」 문제가 제시되오니, 자신이', '선택한 과목인지 확인하시오.'])
         nl = sum(len(i) for i in items)
-        top = 1067.22 - (15.0 + 22.2 + (nl - len(items)) * 16.5 + (len(items) - 1) * 22.2 + 10.14)
+        top = 1067.22 - (D0 + DI + (nl - len(items)) * DW + (len(items) - 1) * DI + DB)
         if self.dry:
             return top
         sh = self.page.new_shape()
-        sh.draw_rect(fitz.Rect(436.56, top, 754.02, 1067.22)); sh.finish(width=0.36); sh.commit()
-        y = top + 15.0
-        self.text(449.04, y, '*', 'hs', Z, sx=1.0)
-        self.run_text(454.32, y, ' 확인 사항', 'jg', Z)
+        sh.draw_rect(fitz.Rect(BX0, top, BX1, 1067.22)); sh.finish(width=0.36); sh.commit()
+        y = top + D0
+        self.text(XS, y, '*', 'hs', Z, sx=1.0)
+        if SAMPLE:
+            self.run_text(XT, y, '확인 사항', 'jg', Z)
+        else:
+            self.run_text(454.32, y, ' 확인 사항', 'jg', Z)
         for it in items:
-            y += 22.2
-            self.text(446.52, y, '◦', 'mj' if _has('mj', '◦') else face('◦', 'r'), Z, sx=1.0)
+            y += DI
+            self.text(XO, y, '◦', 'mj' if _has('mj', '◦') else face('◦', 'r'), Z, sx=1.0)
             for k, ln in enumerate(it):
-                self.run_text(459.18, y, ln, 'jg', Z, bold='tg', end=744.05 if k + 1 < len(it) else None)
+                self.run_text(XT, y, ln, 'jg', Z, bold='tg', end=END if k + 1 < len(it) else None)
                 if k + 1 < len(it):
-                    y += 16.5
+                    y += DW
         return top
 
     def run_text(self, x, y, s, key, size, bold=None, sx=SX, end=None):
@@ -1670,6 +1739,13 @@ DUMP = [] if config.get('DUMP_LINES') else None     # DUMP_LINES=file.json: ever
 MATH_SLOT = {1: 0, 2: 0, 3: 1, 4: 1, 5: 2, 6: 2, 7: 3, 8: 4, 9: 4, 10: 5, 11: 6, 12: 7, 13: 8, 14: 9, 15: 10, 16: 11, 17: 11,
              18: 12, 19: 12, 20: 13, 21: 14, 22: 15, 23: 0, 24: 1, 25: 2, 26: 3, 27: 4, 28: 5, 29: 6, 30: 7}
 EXPECT_LABEL = {1: '5지선다형', 16: '단답형', 23: '5지선다형', 29: '단답형'}     # the section label over these (KICE)
+SHORT_FIRST = (16, 29)     # first 단답형 question of each section
+if ONE_BOOKLET:
+    # 2028 on (provisional, 잠정: KICE 2028학년도 예시문항 수학, 30 questions on 12 pages, one section): 1~21 5지선다형,
+    # 22~30 단답형; the slots as set there (y2028 measure of the sample)
+    MATH_SLOT = MATH_SLOT_2028
+    EXPECT_LABEL = {1: '5지선다형', 22: '단답형'}
+    SHORT_FIRST = (22,)
 COL_FOOT = 1067.3          # the column rule ends here: no ink of a question may go lower
 REPORT = config.get('REPORT')      # REPORT=file.json: per-question fit report
 
@@ -2858,7 +2934,9 @@ def header(cv, hdr, x0, x1, y):
 
 def elective(sets, given=None):
     """'(언어와 매체)' or '(화법과 작문)' for a paper whose questions 35~45 are that elective, judged by the
-    words its passages and questions use; '' when there is no elective part."""
+    words its passages and questions use; '' when there is no elective part (2028 on: one booklet, none)."""
+    if ONE_BOOKLET and given is None:
+        return ''
     text = ''
     for s in sets:
         if min(s['QS']) < 35:
@@ -2908,6 +2986,8 @@ def finish_report(report, pages):
     if MATH and qs:
         ns = [rq['q'] for rq in qs]
         exp = (8 if any(1 <= x <= 22 for x in ns) else 0) + (4 if any(23 <= x <= 30 for x in ns) else 0)
+        if ONE_BOOKLET:
+            exp = 12          # 2028 예시문항 수학: 1~30 on 12 pages (provisional)
         report['pages_expected'] = exp or None
         if exp and pages > exp:
             W.append(dict(kind='pages', q=None, msg=f'{pages} pages, KICE sets these questions on {exp}'))
@@ -3139,7 +3219,7 @@ def build(out):
                     # KICE math puts every question in a fixed column, the same in all 17 papers of 2022~2027:
                     # slot = 2 x page + column, counted from the section's first page (common 1~22, electives 23~30)
                     slot = MATH_SLOT.get(n)
-                    if n == 23:
+                    if n == 23 and not ONE_BOOKLET:
                         # an elective opens a page with the title block and its name (KICE p9/p13/p17, '(미적분)')
                         if not (state['col'] == 0 and state['y'] is None):
                             cv.titled.add(cv.pages + 1)
@@ -3159,7 +3239,7 @@ def build(out):
                     elif state['y'] is not None and state['y'] + gap - PITCH + height(q, x0, x1, {}) > lim():
                         next_col()                                  # no number: fill as space allows
                     x0, x1 = COLS[state['col']]
-                    lab = '단답형' if n in (16, 29) else '5지선다형' if (n == 23 or (cv.pages in cv.titled and state['col'] == 0)) and state['y'] is None else None
+                    lab = '단답형' if n in SHORT_FIRST else '5지선다형' if ((n == 23 and not ONE_BOOKLET) or (cv.pages in cv.titled and state['col'] == 0)) and state['y'] is None else None
                     if lab and state['y'] is None:
                         rule_y = 147.4 + (TITLE_SHIFT if cv.pages in cv.titled else 0)
                         math_label(cv, lab, x0, rule_y, layout)
