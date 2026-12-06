@@ -11,6 +11,7 @@ between rows by their kinds (values/eng.py, measured on KICE 2022~2025), the col
 default for the question, squeezed in 1/30 steps when a column overflows) and the space between questions, which
 KICE makes equal down a column so that its last line sits on the foot."""
 import os, re, sys, json
+import pymupdf
 from kice import config
 from kice.layout import styles
 if styles.STYLE_ID != 'kice-eng':
@@ -380,12 +381,17 @@ class Eng:
         xs = [float(v.lstrip('g')) for v in t['xs'].split('/')[0].split(',') if v]
         top = t['rows'][0][1] - V.ROW_TOP
         bot = t['rows'][-1][1] + row_h(t['rows'][-1][0]) + V.ROW_BOT
-        sh = self.cv.page.new_shape()
-        sh.draw_line((x0 + xs[0], top), (x0 + xs[-1], top))
-        sh.draw_line((x0 + xs[0], bot), (x0 + xs[-1], bot))
-        if len(t['rows']) > 1:
-            hb = t['rows'][1][1] - V.ROW_TOP
-            sh.draw_line((x0 + xs[0], hb), (x0 + xs[-1], hb))
+        hb = t['rows'][1][1] - V.ROW_TOP if len(t['rows']) > 1 else bot
+        sh = self.cv.page.new_shape()           # the heading row on grey, under the rules
+        sh.draw_rect(pymupdf.Rect(x0 + xs[0], top, x0 + xs[-1], hb))
+        sh.finish(color=None, fill=(V.TABLE_FILL,) * 3, width=0); sh.commit()
+        sh = self.cv.page.new_shape()           # top, under the heading and bottom: thick
+        for y in sorted({top, hb, bot}):
+            sh.draw_line((x0 + xs[0], y), (x0 + xs[-1], y))
+        sh.finish(width=V.TABLE_RULE); sh.commit()
+        sh = self.cv.page.new_shape()           # between body rows and between columns: thin
+        for r, y in t['rows'][2:]:
+            sh.draw_line((x0 + xs[0], y - V.ROW_TOP), (x0 + xs[-1], y - V.ROW_TOP))
         for x in xs[1:-1]:
             sh.draw_line((x0 + x, top), (x0 + x, bot))
         sh.finish(width=V.BOX_RULE); sh.commit()
@@ -396,10 +402,12 @@ class Eng:
                 mark, text = text.split('\t', 1)
             for j, ch in enumerate(mark):
                 self.put(x0 + V.TEXT_X, y + j * V.ROW_LINE, ch, {}, 'ko')
+            nl = max(c.count('⏎') + 1 for c in text.split('‖'))
             for ci, cell in enumerate(text.split('‖')):
                 if ci + 1 >= len(xs):
                     break
                 a, b = x0 + xs[ci], x0 + xs[ci + 1]
+                dy = (nl - 1 - cell.count('⏎')) * V.ROW_LINE / 2      # fewer lines than the row: centred
                 for li, part in enumerate(cell.split('⏎')):
                     cs = cells(part)
                     w = sum(advance(ch, s, 'en') if ch != ' ' else V.SPACE_EN for ch, s in cs if s is not None and ch != 'BLANK')
@@ -408,7 +416,7 @@ class Eng:
                         if s is None or ch == 'BLANK':
                             continue
                         if ch != ' ':
-                            self.put(x, y + li * V.ROW_LINE, ch, s, 'en')
+                            self.put(x, y + dy + li * V.ROW_LINE, ch, s, 'en')
                         x += advance(ch, s, 'en') if ch != ' ' else V.SPACE_EN
 
     def put(self, x, y, ch, s, kind):
@@ -515,6 +523,11 @@ class Eng:
             while gcs and gcs[-1][0] == ' ':
                 gcs = gcs[:-1]
             words = self.measure(gcs, 'choice', korean)
+            body = [(ch, w) for j, (ch, w, s) in enumerate(words) if j and not (j == 1 and ch == ' ') and ch != '\t']
+            nat = V.CHOICE_GAP + sum(w for _, w in body)
+            nch = sum(1 for ch, _ in body if ch not in (' ', 'BLANK'))
+            limit = left + stops[gi + 1] if gi + 1 < n else right
+            track = (limit - x - nat) / nch if x + nat > limit + 0.01 and nch else 0.0   # overfull: letter by letter
             for j, (ch, w, s) in enumerate(words):
                 if j == 0:
                     self.put(x, y, ch, s, 'choice')
@@ -533,8 +546,8 @@ class Eng:
                     continue
                 self.put(x, y, ch, s, 'choice')
                 if s.get('u'):
-                    self.rule(x, x + w, y + V.UNDER_DY, V.UNDER_W)
-                x += w
+                    self.rule(x, x + w + track, y + V.UNDER_DY, V.UNDER_W)
+                x += w + track
 
     def rule(self, a, b, y, w):
         if self.cv.dry:

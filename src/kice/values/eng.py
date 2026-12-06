@@ -37,6 +37,8 @@ P_DEFAULT = {31: 16.675, 32: 16.675, 33: 16.675, 34: 16.675}   # a question's ow
 G_MIN = 29.0           # the least shared space before a question; a column under it is squeezed one step
 STEP_MAX = 8
 STEP_RULES = 6         # rules-only: a column split that needs more steps than this is not taken
+TABLE_RULE = 0.72      # a table's top, heading-bottom and bottom rules (0.84 in 2022 6월·9월, 2023 6월); rows and columns BOX_RULE
+TABLE_FILL = 0.898     # grey of the heading row
 SAME = dict(en=17.25, choice=17.25, stem=17.25, foot=16.45, notice=19.2, row=17.6)   # line to line of one kind (at PITCH)
 GAP = {                # first baseline after the previous row at the default pitch, by (previous kind / markers between / next kind)
     'num//stem': 17.9, 'en//foot': 23.03, 'num//en': 23.93, 'en//choice': 23.13, 'stem//choice': 22.9,
@@ -65,7 +67,7 @@ KEYS = ['COLS', 'TEXT_X', 'IND', 'NUM_TEXT', 'HDR2_X', 'BOX_X', 'BOX_IN', 'BOX_I
         'BOX_RULE', 'NOTICE_X', 'NOTICE_TEXT', 'NOTICE_PAD_TOP', 'NOTICE_PAD_BOT', 'CHOICE_STOPS',
         'CHOICE_STOPS_AFTER3', 'CHOICE_GAP', 'UNDER_DY', 'UNDER_W', 'BLANK_DY', 'TAB', 'ROW_LINE', 'ROW_TOP',
         'ROW_BOT', 'SIZE', 'HAN_ADV', 'SPACE_KO', 'SPACE_EN', 'SPACE_FOOT', 'PITCH', 'P_DEFAULT', 'G_MIN',
-        'STEP_MAX', 'STEP_RULES', 'SAME', 'GAP', 'GAP_DEFAULT', 'VIA', 'FLEX_EXTRA', 'TOP', 'TOP1', 'FOOT',
+        'STEP_MAX', 'STEP_RULES', 'TABLE_RULE', 'TABLE_FILL', 'SAME', 'GAP', 'GAP_DEFAULT', 'VIA', 'FLEX_EXTRA', 'TOP', 'TOP1', 'FOOT',
         'FOOT_LAST', 'TAIL', 'PAGE_OF_Q']
 P12 = ['2022~2025 (12 papers, 6월 9월 수능)']
 TR = 'eng2tr traces (positions of every line of the line files)'
@@ -105,6 +107,8 @@ PROV = {
     'G_MIN': dict(papers=P12, n='squeezed columns: choice -> start p10 29.9', rule='p10 (tuned)', script='learn.py'),
     'STEP_MAX': dict(papers=P12, n='deepest squeeze 13.6 = 17.25 x (1 - 6.3/30)', rule='bound', script='learn.py'),
     'STEP_RULES': dict(papers=P12, n='as STEP_MAX', rule='bound', script='learn.py'),
+    'TABLE_RULE': dict(papers=P12, n='listening table (10), 12 tune papers: 0.72 in 9, 0.84 in 3 (2022 6월·9월, 2023 6월)', rule='latest papers / most frequent', script='tables.py'),
+    'TABLE_FILL': dict(papers=P12, n='heading row cells of the listening table, 12 of 12 tune papers', rule='every paper', script='tables.py'),
     'SAME': dict(papers=P12, n='en 4158, choice 1394, stem 250 (17.22/17.28 alternating: their mean), foot 13, notice 36, row 73', rule='median', script='learn.py'),
     'GAP': dict(papers=P12, n='transition counts in learn.py output (n >= 1 each)', rule='median of gap x 17.25 / column pitch', script='learn.py (NORMALISED GAPS)'),
     'GAP_DEFAULT': dict(papers=P12, n='median of all gaps that are not line to line', rule='median', script='learn.py'),
