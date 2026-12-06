@@ -99,17 +99,22 @@ Body lines have the form `indent|text¶`, with formulas between `$` signs. For q
 `--auto-break 2` so kice breaks the lines. Without it, kice keeps the line breaks in the file, which is what you
 want for files converted from KICE PDFs.
 
-Korean lines are broken by a rule measured on KICE's 2022 to 2025 papers. Re-breaking every paragraph of KICE's
-2026 and 2027 papers, kice ends 76.6% of lines and 82.8% of paragraphs exactly where KICE does (75.6% and 82.6% on
-2022 to 2025). Most misses are lines KICE's editors tightened by hand to fit a word, which no width rule can see.
-Because of them kice makes a few more lines than KICE, so a Korean paper with kice's own line breaks lands
-items on KICE's page and column less often than one with KICE's breaks (2022 to 2026: 92.7% against 96.9%).
+Korean lines are broken by a rule measured on KICE's 2022 to 2025 papers and only checked on the 2026 and 2027
+papers. Re-breaking every paragraph of the 2026 and 2027 papers, kice breaks 76.6% of lines at the same place as
+KICE, and puts every break of 82.8% of paragraphs where KICE does (75.6% and 82.6% on 2022 to 2025). Most misses
+are lines KICE's editors tightened by hand to fit a word; kice pulls a word back only when its overflow is small
+for its length, and cannot see the rest. Because of them kice makes a few more lines than KICE, so on the 2022 to
+2027 papers 91.9% of items land on KICE's page and column with kice's own line breaks, against 96.7% with KICE's
+line breaks.
 
-English lines are broken the same way, by a rule measured on 2022 to 2025: no hyphenation, words at their natural
-width, and the answer choices set five, 3+2, 2+2+1 or one to a row by the widest choice. On the 2026 and 2027
-papers kice ends 60.2% of lines where KICE does, and 89.1% when each line starts where KICE's did. KICE's
-editors tighten single lines by hand to pull a long word back; kice does the same when the word overflows by
-less than a measured amount for its length, but one early miss still carries through the paragraph. The choice arrangement matches in 180 of 181 questions.
+English lines are broken by a rule of the same kind, also measured on 2022 to 2025: no hyphenation, words at their
+natural width except where a line is tightened to pull back a long word that overflows by a small amount for its
+length, and the answer choices set five, 3+2, 2+2+1 or one to a row by the widest choice. On the 2026 and 2027
+papers kice breaks 60.2% of lines at the same place as KICE, and 89.1% when each line starts where KICE's did; one
+early miss carries through the rest of a paragraph. On the same papers kice arranges the answer choices as KICE
+does in 180 of the 181 questions it arranges (428 of 438 on 2022 to 2025). On the 17 papers from 2022 to the 2027
+9월 paper, 99.2% of items land on KICE's page and column with kice's own line breaks, and 57.2% / 80.7% start
+within 3 pt / 10 pt, against 99.6% and 65.5% / 89.5% with KICE's line breaks.
 
 ## Commands
 
@@ -197,7 +202,9 @@ Korean, KICE's 2022 to 2027 papers (18 papers; 1,257 items: 1,008 question start
 [1～3]).
 The main numbers are for kice choosing every page and column break itself, the same test as for math. A line file
 converted from a KICE PDF also records KICE's page and column for each question; following those gives the second
-column. The values were tuned on 2022 to 2026; the three 2027 papers were measured only at the end.
+column. Both keep the line breaks of the converted file; the figures with kice's own line breaks are above, in
+the Korean line-breaking paragraph. The values were tuned on 2022 to 2026; the three 2027 papers were measured
+only at the end.
 
 | Measure (`kice measure kor`) | kice's own breaks | KICE's breaks |
 |---|---|---|
