@@ -6,7 +6,7 @@ tracking and 18.97pt line pitch, the 국어 style -5.54% and 18.38pt). Glyph sha
 
 usage: python -m kice.layout.typeset out.pdf line-file-folder [elective|-] [page range]
 """
-import copy, functools, glob, json, math, os, re, sys
+import copy, functools, glob, json, math, os, re, sys, time
 from kice import config   # every environment switch is listed in kice/config.py
 # pymupdf imports its optional layout analyser (pymupdf.layout: an ONNX model, ~2.5 s and several threads per process)
 # when it is installed; the typesetter never analyses layouts, so it is kept out (7.8 s -> 5 s a set)
@@ -2104,6 +2104,12 @@ Q_TOL, SPLIT_ROOM, HDR_ROOM = 2.0, 211.0, 280.0
 # rule 15 misses = 12 held back at room 291~466 + 3 set at 238~275; question rule 20 = 13 sent on with room to spare
 # + 7 kept that ran 0.2~2.0 over, work2/r4 HANDOFF). So with SRC_PAGES=0 build() turns decisions over, nearest to
 # its rule first, until the section ends in its last column. FLIP: decision key -> turned over.
+# KOR_SEARCH: layout feature weights (score = sum of weight x feature; see feats() in build): fewer turned-over decisions
+# and even column bottoms (slack variance, in 100pt^2). Fitted on all 45 sections 2022~2026 (work2/r6/fit.py on 419
+# budget-meeting layouts from a 10-wide, 4-deep search; label = items in KICE's page+column; coordinate search on a weight
+# grid). Held out: fitted on 2022~2024, 2025~2026 col 91.9 -> 94.5%, 3pt 56.0 -> 59.3%; fitted on 2025~2026, 2022~2024
+# col 90.9 -> 93.8%, 3pt 53.0 -> 57.4% (against the greedy turns, rules35; work2/r6/halves.py)
+SEARCH_W = {'flips_h': -0.5, 'flips_q': -0.5, 'slack_var': -4.0}
 KOR_BUDGET = {'': 12, None: 12}      # elective name -> pages; any elective takes 4
 FLIP = {}
 # KICE 국어 question <보기> frames come in two spacings (line before -> first line / last line -> next): 43.0 / 35.4 in
@@ -3016,6 +3022,8 @@ def build(out):
 
         MEMO['late'] = []
         MEMO['dec'] = []      # 국어 column decisions the page budget may turn over (build)
+        MEMO['pos'] = {}      # where each set header ('h', n) and question ('q', n) went: (page, column) (layout search)
+        MEMO['pp'] = []       # passage column parts: (first question, lines, ends the passage) (layout search)
         next_col()
         report.update(questions=[], warnings=[])
         report.pop('headers', None)
@@ -3063,6 +3071,7 @@ def build(out):
                     flex()
                     y = state['y'] + SET_MIN
                 mark()
+                MEMO['pos'][('h', min(s['QS']))] = (cv.pages, state['col'])
                 if not layout:      # where each set header went (kice.measure.kor_compare reads it)
                     report.setdefault('headers', []).append(dict(q=min(s['QS']), page=len(cv.doc), col=state['col'],
                                                                  base=round(y + state['shift'], 2)))
@@ -3081,6 +3090,7 @@ def build(out):
                 else:
                     ftop = 158.6
                     c = COL_TXT + (TITLE_SHIFT if cv.pages in cv.titled else 0) - PITCH + sft
+                c0_ = c
                 mark()
                 cv.kor = (None, True, False)        # a passage's column part opens with no kind spacing (kor_gap)
                 j = i
@@ -3126,6 +3136,7 @@ def build(out):
                                 cv.text(lx, (t + bt) / 2 + SIZE * 0.35, ch, 'b', SIZE)
                                 lx += adv(ch, True, SIZE)
                     sh.commit()
+                MEMO['pp'].append((min(s['QS']), round((c - c0_) / PITCH), j >= len(us)))
                 state['y'] = c - sft
                 if not layout:      # each column part of a passage: its line baselines (kice.measure.kor_compare)
                     yl = sorted(ys[id(it)] for u in us[i:j] for it in u if id(it) in ys)
@@ -3215,6 +3226,7 @@ def build(out):
                             next_col()
                     is_late(tq_)
                 x0, x1 = COLS[state['col']]
+                MEMO['pos'][('q', n)] = (cv.pages, state['col'])
                 if state['y'] is None:
                     # first question of a column: KICE math 23.06 below the head rule (170.46 / 241.32 on page 1)
                     base = (147.4 + 23.06 if MATH else COL_NUM) + (TITLE_SHIFT if cv.pages in cv.titled else 0)
@@ -3350,6 +3362,68 @@ def build(out):
         COL_PITCH.clear(); COL_PITCH.update(best[2])
         dry = Canvas(); dry.dry = dry.layout = True
         stats = run(dry, {})
+    if budget and config.get('KOR_SEARCH', '1') != '0' and off(stats) == 0:
+        # KOR_SEARCH: beam search over sets of turned-over decisions (bounds as above, the greedy squeeze kept), among
+        # the layouts that meet the page budget the best by a score of layout features; weights fitted on KICE's own
+        # layouts (KOR_SEARCH_W note at SEARCH_W)
+        W = json.load(open(config.get('KOR_SEARCH_W'))) if config.get('KOR_SEARCH_W') else SEARCH_W
+        B_, D_ = (int(v) for v in config.get('KOR_SEARCH_BEAM', '4,3').split(','))
+        cp0, t0 = dict(COL_PITCH), time.time()
+        def feats(st, memo, fl):
+            cs = sorted(st)
+            sl = [max(0.0, LAST_BASE - 2.8 - st[c]['nb']) for c in cs[:-1]]
+            dec = {d['key']: d for d in memo['dec']}
+            fd = [dec[k] for k in fl if k in dec]
+            first = set(); lone = tail = 0
+            for q, n, end in memo['pp']:
+                if q not in first:
+                    first.add(q)
+                    lone += not end and n <= 2
+                else:
+                    tail += n <= 2
+            bal = [abs(st[c]['nb'] - st[c + 1]['nb']) for c in cs[:-1] if c % 2 == 0 and c + 1 in cs[:-1]]
+            mu = sum(sl) / len(sl) if sl else 0.0
+            return dict(slack=mu / 100, slack_var=(sum((x - mu) ** 2 for x in sl) / len(sl) if sl else 0.0) / 1e4,
+                        slack_max=max(sl, default=0.0) / 100, flips_h=sum(k[0] == 'h' for k in fl),
+                        flips_q=sum(k[0] == 'q' for k in fl), flip_margin=sum(d['margin'] for d in fd) / 100,
+                        lone_header=lone, short_tail=tail, balance=(sum(bal) / len(bal) if bal else 0.0) / 100)
+        seen = {}
+        def ev(fl):
+            k = frozenset(fl)
+            if k not in seen:
+                FLIP.clear(); FLIP.update(dict.fromkeys(fl, True)); COL_PITCH.clear(); COL_PITCH.update(cp0)
+                d_ = Canvas(); d_.dry = d_.layout = True
+                st = run(d_, {})
+                memo = dict(MEMO)
+                f = feats(st, memo, fl)
+                seen[k] = dict(fl=k, st=st, memo=memo, f=f, off=off(st), s=sum(W.get(n, 0.0) * v for n, v in f.items()))
+            return seen[k]
+        beam = [ev(frozenset()), ev(frozenset(FLIP))]
+        for _ in range(D_):
+            nxt = []
+            for b in beam:
+                for d in b['memo']['dec']:
+                    if d['key'][0] == 'p' or d['key'] in b['fl']:
+                        continue
+                    if d['margin'] > {('h', True): 45, ('q', True): 4, ('h', False): 190, ('q', False): 20}[d['key'][0], d['late']]:
+                        continue
+                    nxt.append(ev(b['fl'] | {d['key']}))
+            if not nxt:
+                break
+            # the beam keeps the best-scored, a layout off its page budget counting 10 a column
+            beam = sorted({id(x): x for x in nxt}.values(), key=lambda x: -x['s'] + 10 * abs(x['off']))[:B_]
+        pool = [x for x in seen.values() if x['off'] == 0]
+        if config.get('KOR_SEARCH_DUMP'):
+            with open(config.get('KOR_SEARCH_DUMP'), 'a') as fh:
+                for x in pool:
+                    fh.write(json.dumps(dict(sec='/'.join(os.path.normpath(sys.argv[2]).split('/')[-3:-1]), f=x['f'],
+                                             fl=sorted(map(list, x['fl'])),
+                                             pos={f"{k[0]}{k[1]}": v for k, v in x['memo']['pos'].items()}), ensure_ascii=False) + '\n')
+        b = max(pool, key=lambda x: x['s'])
+        FLIP.clear(); FLIP.update(dict.fromkeys(b['fl'], True)); COL_PITCH.clear(); COL_PITCH.update(cp0)
+        dry = Canvas(); dry.dry = dry.layout = True
+        stats = run(dry, {})
+        print(f"layout search: {len(seen)} layouts, {len(pool)} meet the budget, {time.time() - t0:.1f}s", file=sys.stderr)
     if budget and (FLIP or COL_PITCH):
         print(f"page budget {budget}: turned over {sorted(FLIP)}, squeezed {COL_PITCH}, ends in column {max(stats)}", file=sys.stderr)
     capped = set()
