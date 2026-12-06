@@ -1020,7 +1020,17 @@ class Canvas:
             x += EQ_LPAD * size / SIZE      # a line that opens with a formula: its pad too (KICE 12.0 in, ours 11.3; 356 lines)
         nat = ln.natural()
         room = x1 - x
-        m = sum(1 for c in cells if c[0] == ' ')
+        # spaces just inside a word frame's ends pad it (kor2tr: KICE frames some marks wide, 2024_6월 q12 ㉮ 39.7):
+        # they keep their width when the line is justified
+        pads = set()
+        for i, c in enumerate(cells):
+            if c[0] == ' ' and c[3]:
+                lo, hi = i, i
+                while lo > 0 and cells[lo - 1][3] and cells[lo - 1][0] == ' ': lo -= 1
+                while hi + 1 < len(cells) and cells[hi + 1][3] and cells[hi + 1][0] == ' ': hi += 1
+                if lo == 0 or not cells[lo - 1][3] or hi + 1 == len(cells) or not cells[hi + 1][3]:
+                    pads.add(i)
+        m = sum(1 for c in cells if c[0] == ' ') - len(pads)
         n = sum(1 for a, b in zip(cells, cells[1:]) if a[0] != ' ' and b[0] != ' ')
         extra_sp = extra_ch = 0.0
         hs = 1.0
@@ -1112,7 +1122,7 @@ class Canvas:
                 else:
                     self.text(x - (0.5 * SX * size if ch == '「' else 0), y, ch, STYLE[int(b)], cell_size(b, size))
             ink = x + raw(ch, b, size) * hs
-            x += a * hs + (extra_sp if ch == ' ' else 0)
+            x += a * hs + (extra_sp if ch == ' ' and i not in pads else 0)
             if ch == ' ' and i and cells[i - 1][0] == ',' and getattr(ln, 'disp', False):
                 x += DISP_COMMA * k          # displayed 'f(0)=0, f(1)=1': KICE comma -> formula 11.0~11.36 (123), text 5.77
             if not end and ch != ' ' and cells[i + 1][0] != ' ':
@@ -1269,6 +1279,11 @@ def parse(path):
             lab, rng = raw.split(':', 1)
             a, b = re.findall(r'\d+', rng)[:2]
             d['BRACKETS'].append((lab.strip(), int(a) - 1, int(b) - 1))
+            mx = re.search(r'x=(-?[\d.]+)', rng)
+            if mx:      # kor2tr 'x=-15.6': the rule's x from the column's right edge, on the lines it marks
+                for ln in d['PASSAGE'][int(a) - 1:int(b)]:
+                    if isinstance(ln, Line):
+                        ln.brx = float(mx.group(1))
     # a speaker's continuation lines hang 19.02pt in (KICE 2025 p18), whatever indent the line file gives
     if any(isinstance(l, Line) and l.cells and l.cells[0][1] == 2 for l in d['PASSAGE']):
         for l in d['PASSAGE']:
@@ -2500,6 +2515,8 @@ def _place(cv, items, xl, xr, c, off, q=None, ys=None):
                 # beside a floated table: the line ends 8 before it and is not justified (KICE breaks these by hand)
                 xr_l = rt[0] - 8.0
                 it = copy.copy(it); it.last = True
+            if getattr(it, 'brx', None) is not None and not stack and it.brx > -(xr - xl) / 2 - INSET:
+                xr_l = min(xr_l, xr + INSET + it.brx - 12.7)     # beside a ']' rule the line stops 12.7 short (KICE 377.1)
             if ys is not None:
                 ys[id(it)] = y
             if not cv.measuring:
@@ -3374,6 +3391,24 @@ def build(out):
                     for lab, a, b in s['BRACKETS']:
                         rows = [ys[id(flat[k])] for k in range(a, b + 1) if k < len(flat) and id(flat[k]) in ys and id(flat[k]) in here]
                         if not rows:
+                            continue
+                        dx = next((l.brx for l in flat[a:b + 1] if getattr(l, 'brx', None) is not None), None)
+                        if dx is not None:
+                            # where the source has it (kor2tr x=): ticks 8.94 toward the text, the label centred on the
+                            # rule, which breaks around it (KICE 2023_9월 p14, 2028 p12)
+                            bx, t, bt = x1 + dx, rows[0] - 5.52, rows[-1] - 2.28
+                            tk = 8.94 if bx < (x0 + x1) / 2 else -8.94
+                            whole = len(rows) == b - a + 1
+                            m_ = (t + bt) / 2
+                            g_ = 8.52 if whole else 0      # the break: 17.04 (KICE 2023_9월 p14 [A], [B])
+                            sh.draw_polyline([(bx + tk, t), (bx, t), (bx, m_ - g_)])
+                            sh.draw_polyline([(bx, m_ + g_), (bx, bt), (bx + tk, bt)])
+                            sh.finish(width=0.36, closePath=False)
+                            if whole:
+                                lx = bx - sum(adv(ch, True, SIZE) for ch in lab) / 2
+                                for ch in lab:
+                                    cv.text(lx, m_ + SIZE * 0.35, ch, 'b', SIZE)
+                                    lx += adv(ch, True, SIZE)
                             continue
                         # as in the source: a ']' bracket near the right edge, bold label inside it
                         bx, t, bt = x1 - INSET - 27, rows[0] - SIZE * 0.55, rows[-1] - SIZE * 0.2

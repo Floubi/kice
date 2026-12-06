@@ -332,7 +332,8 @@ def page_items(doc, pi, sec_first, sec_last, outpages):
     for g in rest:
         cx = (g['x'] + g['x1']) / 2
         g['u'] = any(h[0] - 0.6 <= cx <= h[2] + 0.6 and 0.4 < h[1] - g['y'] < 5.5 for h in unders)
-        g['w'] = any(inside(g, r, 1.0) for r in wordf)
+        g['wfr'] = next((r for r in wordf if inside(g, r, 1.0)), None)
+        g['w'] = g['wfr'] is not None
     # tables: cells between the inner rules
     tnodes = []
     for r in tables:
@@ -380,7 +381,17 @@ def page_items(doc, pi, sec_first, sec_last, outpages):
     def on_rect(v):
         return any(abs(v[0] - r[0]) < 1.5 or abs(v[0] - r[2]) < 1.5 for r in frames if r[1] - 2 <= v[1] and v[2] <= r[3] + 2) or \
             any(f[0] - 2 <= v[0] <= f[2] + 2 and f[1] - 2 <= v[1] and v[2] <= f[3] + 2 for f in figs)
-    bv = runs_v([v for v in vs if not on_rect(v)])
+    # a ']' rule is broken around its label: its two pieces join across a gap that holds a label glyph, never
+    # across the 15.5 between two brackets stacked one over the other (KICE 2023_9월 p14 [A]/[B]: pieces 17.04 apart)
+    labs_ = [g for g in rest if re.fullmatch(r'[\[\]A-Z가-하]', g['c'])]
+    def held(x, a, b):
+        return any(abs((g['x'] + g['x1']) / 2 - x) < 12 and a - 2 < g['y'] - 0.35 * g['s'] < b + 2 for g in labs_)
+    bv = []
+    for x, a, b in runs_v([v for v in vs if not on_rect(v)], 2.0):
+        if bv and bv[-1][0] == x and a - bv[-1][2] <= 22 and held(x, bv[-1][2], a):
+            bv[-1] = (x, bv[-1][1], b)
+        else:
+            bv.append((x, a, b))
     for x, y0, y1 in bv:
         if y1 - y0 < 15:
             continue
@@ -428,12 +439,12 @@ def page_items(doc, pi, sec_first, sec_last, outpages):
     return trees
 
 
-def runs_v(vs):
-    """vertical rules at one x joined where they touch"""
+def runs_v(vs, gap):
+    """vertical rules at one x joined where they come within gap, by x then top"""
     by = collections.defaultdict(list)
     for x, y0, y1, _ in vs:
         by[round(x, 1)].append((y0, y1))
-    return [(x, a, b) for x, sp in by.items() for a, b in runs(sp, 16.0)]      # a ']' rule is broken around its label
+    return [(x, a, b) for x, sp in sorted(by.items()) for a, b in runs(sp, gap)]
 
 
 def area(r):
@@ -523,30 +534,59 @@ def flags(g):
 def line_text(gl, right=None):
     """glyphs of one printed line -> (text with inline marks, glyphs used); a part set apart at the right edge goes
     after a tab"""
-    # word spaces: a space glyph, or a gap wider than a thin space
+    # word spaces: a space glyph, or a gap wider than a thin space (from a wide word frame's edge: KICE 2024_6월 q12
+    # '㉮은/는' has the frame on the word)
+    def edge(g, k):
+        r = g.get('wfr')
+        wide = r is not None and (g['x'] - r[0] > 6 if k == 0 else r[2] - g['x1'] > 6)
+        return r[k] if wide else g['x' if k == 0 else 'x1']
     cells = []
     for i, g in enumerate(gl):
         if g['c'].isspace():
             if cells and cells[-1][0] != ' ':
                 cells.append([' ', None])
             continue
-        if cells and cells[-1][0] != ' ' and g['x'] - cells[-1][1]['x1'] > 2.6:
+        h = cells[-1][1] if cells else None
+        if h is not None and (g['x'] - h['x1'] if g.get('wfr') == h.get('wfr') else edge(g, 0) - edge(h, 2)) > 2.6:
             cells.append([' ', None])
         cells.append([old_hangul(g['c']), g])
     while cells and cells[-1][0] == ' ':
         cells.pop()
+    # a word frame wider than its mark (KICE 2024_6월 q12 ㉮: frame 614.34~654.06, ink 628.75~639.67): spaces inside
+    # it make up the room (a tight frame pads 0.9~3.6; 2.4 of it the typesetter's own, a space 5.16)
+    pads = {}
+    k = 0
+    while k < len(cells):
+        g = cells[k][1]
+        if g is not None and g.get('wfr') and (k == 0 or cells[k - 1][1] is None or cells[k - 1][1].get('wfr') != g['wfr']):
+            j = k
+            while j + 1 < len(cells) and (cells[j + 1][1] is None or cells[j + 1][1].get('wfr') == g['wfr']) and \
+                    any(h[1] is not None and h[1].get('wfr') == g['wfr'] for h in cells[j + 1:]):
+                j += 1
+            r = g['wfr']
+            nl = round((g['x'] - r[0] - 2.4) / 5.16) if g['x'] - r[0] > 6 else 0
+            nr = round((r[2] - cells[j][1]['x1'] - 2.4) / 5.16) if r[2] - cells[j][1]['x1'] > 6 else 0
+            for _ in range(nr):
+                pc = [' ', None]; pads[id(pc)] = g; cells.insert(j + 1, pc)
+            for _ in range(nl):
+                pc = [' ', None]; pads[id(pc)] = g; cells.insert(k, pc)
+            k = j + 1 + nl + nr
+        else:
+            k += 1
     tab = None
     if right is not None and len(cells) > 2:
         for i in range(len(cells) - 1, 0, -1):
             a, b = cells[i - 1], cells[i]
             if b[0] == ' ' and a[1] and i + 1 < len(cells) and cells[i + 1][1] and cells[i + 1][1]['x'] - a[1]['x1'] > 18 \
-                    and cells[-1][1]['x1'] > right - 3:
+                    and cells[-1][1]['x1'] > right - 3 and not a[1].get('w') and not cells[i + 1][1].get('w'):
                 tab = i
                 break
     fl = []
     for i, (c, g) in enumerate(cells):
         if g is not None:
             fl.append(flags(g))
+        elif id(cells[i]) in pads:
+            fl.append(flags(pads[id(cells[i])]))
         else:
             p = next((cells[j][1] for j in range(i - 1, -1, -1) if cells[j][1]), None)
             n = next((cells[j][1] for j in range(i + 1, len(cells)) if cells[j][1]), None)
@@ -927,8 +967,8 @@ def render(items, ctx):
         rows = [k for k, f in enumerate(f for f in flat if 'bracket' not in f) if f.get('pc') == e['pc'] and 'yr' in f
                 and f['yr'][1] > y0 - 4 and f['yr'][0] < y1 - 2]
         lab = ''.join(g['c'] for g in e['g'])
-        if rows:
-            brk.append((f'{lab}: {rows[0] + 1}-{rows[-1] + 1}', e['g']))
+        if rows:      # x=: the rule's x from the column's right edge (KICE sets it by passage: 389.8 = 405.4 - 15.6 ..)
+            brk.append((f'{lab}: {rows[0] + 1}-{rows[-1] + 1} x={x - COLS[col_of(x)][1]:.1f}', e['g']))
         else:
             print('bracket without lines:', lab, e['pc'], round(y0), round(y1), file=sys.stderr)
     # a blank line where the source leaves one between two plain passage lines (stanzas, a paragraph set apart): the
