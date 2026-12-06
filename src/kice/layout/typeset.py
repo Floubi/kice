@@ -1840,6 +1840,14 @@ BRK_B = float(config.get('BRK_B', '0'))     # (per glyph pair; 0 = off, kept for
 # (41 of 42; 2.5 = BRK_C), 2022~23 best 7~8 (29 of 32; 2.5: 25). The same C for [n점] kept at a line end: 2026 at 5
 # 135 of 138 (0.5: 134), 2027 91 of 91 for any C, 2022~23 at 7 270 of 271 (2.5: 266). Only for AUTO_BREAK=2
 BRK_LAST = float(config.get('BRK_LAST') or (BRK_C if not AUTO_ONE else by_paper(BRK_LAST_AUTO2, EXAM_YEAR)))
+# A paragraph's rest that fits on one line with at most BRK_REST pt over stays on it (AUTO_BREAK=2): KICE never leaves
+# a last line it could have squeezed back. BREAK_PROBE on the KICE line files, common parts of all 17 papers
+# (mathtune/widow3.py, rests not ending in [n점]): last lines KICE squeezed run up to 17.5pt over in 2022~2025
+# (28 lines) and 19.3 in 2026~2027 (14); its wrapped last lines would have needed 24.5pt or more to join the line
+# above (2022~2025, 57 paragraphs; 2026~2027 39.7 or more, 24). 21 = midway between 17.5 and 24.5 on 2022~2025.
+# A rest ending in [n점] is left to BRK_LAST: KICE squeezed those 0.7~13.6 over (13 lines) but sent [n점] alone
+# at 7.1~24.4 (13 of 24 below 24.5)
+BRK_REST = 21.0
 FP_W = 50.0                       # a formula at least this wide (pt) may end a line without its particle (KICE: 59~156 split, <= 21 not)
 RENDER_SP, RENDER_PAIR = 1.15, 1.2   # what draw_line can squeeze (spaces, then every pair): beyond it a source line is re-broken
 
@@ -2101,6 +2109,7 @@ def auto_split(cv, it, items, k, q, stack, xl, xr):
             rec['w'] = ''.join(ch for ch, *_ in w)[:20]
             rec['need1'], rec['m1'], rec['n1'] = fit_need(t, x0, xr, it.cells[lo:] + [(' ', 0, False, False)] + w)
             rec['fw1'] = sum(eq_width(ch[1:-1], it.size) for ch, *_ in w if len(ch) > 2 and ch[0] == '$' == ch[-1])
+            rec['needall'] = fit_need(t, x0, xr, it.cells[lo:] + [(' ', 0, False, False)] + list(nxt.cells))[0]
             if len(w) > 1 and len(w[0][0]) > 2 and w[0][0][0] == '$':       # the next word's formula alone
                 rec['needf'] = fit_need(t, x0, xr, it.cells[lo:] + [(' ', 0, False, False)] + w[:1])
         elif isinstance(nxt, Line) and nxt.cells:      # (a source line end: the next line's first word, as 'p' fields)
@@ -2133,7 +2142,8 @@ def auto_split(cv, it, items, k, q, stack, xl, xr):
         it.auto = True
     cs = it.cells
     mark_end = PT_MARK.search(''.join(ch for ch, *_ in cs[lo:])[-8:])
-    if fits_kice(need, m, n, kk) or (mark_end and fits_last(need, m, n, kk)):
+    if fits_kice(need, m, n, kk) or (mark_end and fits_last(need, m, n, kk)) or \
+            (AUTO_ONE and not mark_end and fits_kice(need, m, n, kk, BRK_REST)):
         return it
     bps = break_points(cs, lo, it.size)
     best = None
