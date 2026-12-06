@@ -22,7 +22,7 @@ VARS = {
     'KOR_SEARCH': ('typeset', "국어 page budget: 0 = keep the greedy turns; default 1 = beam search over decision sets, scored (KOR_SEARCH note in typeset)"),
     'KOR_SEARCH_W': ('typeset', "국어 layout search: a JSON file of feature weights replacing the built-in ones (experiments)"),
     'KOR_SEARCH_DUMP': ('typeset', "국어 layout search: append every layout it tried (features, places) to this JSON-lines file (fitting)"),
-    'KOR_SEARCH_BEAM': ('typeset', "국어 layout search: 'beam,depth' (default '4,3')"),
+    'KOR_SEARCH_BEAM': ('typeset', "국어 layout search: 'beam,depth' (default '10,4'; search <= 6.9s per section on 2022~2026, work2/r8/timing104.txt)"),
     'KOR_BUDGET_PICK': ('typeset', "국어 page budget: which decision to turn over first, 'margin' (nearest its rule, default) or 'first'"),
     'SERIES_LINE': ('typeset', 'header series line (default from the style profile)'),
     'WORKBOOK_COL_W': ('typeset', 'workbook mode: one wide column of this width in pt (values/page.py); unset = KICE two-column page'),

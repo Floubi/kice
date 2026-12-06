@@ -2180,12 +2180,14 @@ Q_TOL, SPLIT_ROOM, HDR_ROOM = 2.0, 211.0, 280.0
 # rule 15 misses = 12 held back at room 291~466 + 3 set at 238~275; question rule 20 = 13 sent on with room to spare
 # + 7 kept that ran 0.2~2.0 over, work2/r4 HANDOFF). So with SRC_PAGES=0 build() turns decisions over, nearest to
 # its rule first, until the section ends in its last column. FLIP: decision key -> turned over.
-# KOR_SEARCH: layout feature weights (score = sum of weight x feature; see feats() in build): fewer turned-over decisions
-# and even column bottoms (slack variance, in 100pt^2). Fitted on all 45 sections 2022~2026 (work2/r6/fit.py on 419
-# budget-meeting layouts from a 10-wide, 4-deep search; label = items in KICE's page+column; coordinate search on a weight
-# grid). Held out: fitted on 2022~2024, 2025~2026 col 91.9 -> 94.5%, 3pt 56.0 -> 59.3%; fitted on 2025~2026, 2022~2024
-# col 90.9 -> 93.8%, 3pt 53.0 -> 57.4% (against the greedy turns, rules35; work2/r6/halves.py)
-SEARCH_W = {'flips_h': -0.5, 'flips_q': -0.5, 'slack_var': -4.0}
+# KOR_SEARCH: layout feature weights (score = sum of weight x feature; see feats() in build). h_top = headers that
+# open a column, q_late = question decisions turned over to 'next column', short_tail = passage pieces of 1~2 lines
+# carried over to a new column. Fitted on all 45 sections 2022~2026 (work2/r6/fit.py on the budget-meeting layouts
+# of a 10-wide, 4-deep search, work2/out/kdump_r8.jsonl; label = items in KICE's page+column; coordinate search on a
+# weight grid). Held out, real runs at beam 10,4 against the round 6 weights at beam 4,3 (rules37, work2/r6/halves.py):
+# fitted on 2022~2024, 2025~2026 col 94.5 -> 96.0%, 3pt 59.3 -> 61.7% (s8A); fitted on 2025~2026, 2022~2024
+# col 94.7 -> 95.2%, 3pt 57.9 -> 60.0% (s8B). The wider beam alone with the old weights: col 94.7 -> 94.9% (explore8)
+SEARCH_W = {'h_top': 0.25, 'q_late': -0.25, 'short_tail': -1.0}
 KOR_BUDGET = {'': 12, None: 12}      # elective name -> pages; any elective takes 4
 FLIP = {}
 # KICE 국어 question <보기> frames come in two spacings (line before -> first line / last line -> next): 43.0 / 35.4 in
@@ -3103,6 +3105,7 @@ def build(out):
         MEMO['late'] = []
         MEMO['dec'] = []      # 국어 column decisions the page budget may turn over (build)
         MEMO['pos'] = {}      # where each set header ('h', n) and question ('q', n) went: (page, column) (layout search)
+        MEMO['htop'] = 0      # set headers opening a column (layout search)
         MEMO['pp'] = []       # passage column parts: (first question, lines, ends the passage) (layout search)
         next_col()
         report.update(questions=[], warnings=[])
@@ -3152,6 +3155,7 @@ def build(out):
                     y = state['y'] + SET_MIN
                 mark()
                 MEMO['pos'][('h', min(s['QS']))] = (cv.pages, state['col'])
+                MEMO['htop'] += state['y'] is None
                 if not layout:      # where each set header went (kice.measure.kor_compare reads it)
                     report.setdefault('headers', []).append(dict(q=min(s['QS']), page=len(cv.doc), col=state['col'],
                                                                  base=round(y + state['shift'], 2)))
@@ -3449,7 +3453,7 @@ def build(out):
         # the layouts that meet the page budget the best by a score of layout features; weights fitted on KICE's own
         # layouts (KOR_SEARCH_W note at SEARCH_W)
         W = json.load(open(config.get('KOR_SEARCH_W'))) if config.get('KOR_SEARCH_W') else SEARCH_W
-        B_, D_ = (int(v) for v in config.get('KOR_SEARCH_BEAM', '4,3').split(','))
+        B_, D_ = (int(v) for v in config.get('KOR_SEARCH_BEAM', '10,4').split(','))
         cp0, t0 = dict(COL_PITCH), time.time()
         def feats(st, memo, fl):
             cs = sorted(st)
@@ -3468,7 +3472,10 @@ def build(out):
             return dict(slack=mu / 100, slack_var=(sum((x - mu) ** 2 for x in sl) / len(sl) if sl else 0.0) / 1e4,
                         slack_max=max(sl, default=0.0) / 100, flips_h=sum(k[0] == 'h' for k in fl),
                         flips_q=sum(k[0] == 'q' for k in fl), flip_margin=sum(d['margin'] for d in fd) / 100,
-                        lone_header=lone, short_tail=tail, balance=(sum(bal) / len(bal) if bal else 0.0) / 100)
+                        lone_header=lone, short_tail=tail, balance=(sum(bal) / len(bal) if bal else 0.0) / 100,
+                        h_late=sum(d['key'][0] == 'h' and d['late'] for d in fd), h_keep=sum(d['key'][0] == 'h' and not d['late'] for d in fd),
+                        q_late=sum(d['key'][0] == 'q' and d['late'] for d in fd), q_keep=sum(d['key'][0] == 'q' and not d['late'] for d in fd),
+                        h_top=memo.get('htop', 0))
         seen = {}
         def ev(fl):
             k = frozenset(fl)
