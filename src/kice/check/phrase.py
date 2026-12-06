@@ -169,8 +169,8 @@ def default_lex():
 # ---- an optional standard dictionary -------------------------------------------------------------------------------
 # headwords of 표준국어대사전 (국립국어원, CC BY-SA), one per line: plain form, marked form ('-' joins the parts of
 # one word, '^' a phrase written apart that may be joined, 한글 맞춤법 제49·50항), unit, part of speech.
-# Not shipped: read from the file named by KICE_PHRASE_DICT, else the copy `kice check phrase --fetch-dict` puts in
-# KICE_CACHE; without either these rules stay silent.
+# Not shipped: read from the file named by KICE_PHRASE_DICT, else the copy in KICE_CACHE, which `kice check phrase`
+# downloads on its first run (or `--fetch-dict` again). Offline, or with --no-dict, these rules stay silent.
 DICT_URL = ('https://huggingface.co/datasets/hac541309/stdict_kor/resolve/main/data/'
             'train-00000-of-00001-0182eadfa4250bef.parquet')
 DICT_LICENSE = ('표준국어대사전(국립국어원), CC BY-SA 3.0, Hugging Face hac541309/stdict_kor 경유. kice 저장소에는 들어 있지 않음. '
@@ -194,10 +194,10 @@ def fetch_dict():
     try:
         import pyarrow.parquet as pq
     except ImportError:
-        print('pyarrow가 필요함: pip install pyarrow'); return 1
+        print('pyarrow가 필요함: pip install pyarrow', file=sys.stderr); return 1
     out = dict_path()
     os.makedirs(os.path.dirname(out), exist_ok=True)
-    print('받는 중:', DICT_URL); print('라이선스:', DICT_LICENSE)
+    print('표준국어대사전 받는 중:', DICT_URL, file=sys.stderr); print('라이선스:', DICT_LICENSE, file=sys.stderr)
     with tempfile.TemporaryDirectory() as td:
         raw = os.path.join(td, 'stdict.parquet')
         urllib.request.urlretrieve(DICT_URL, raw)
@@ -213,14 +213,28 @@ def fetch_dict():
         for k in sorted(words):
             for w, unit, pos in sorted(words[k]): f.write(f'{k}\t{w}\t{unit}\t{pos}\n')
     os.replace(out + '.tmp', out)
-    print(f'{len(words)}개 표제어 → {out}')
+    print(f'{len(words)}개 표제어 → {out}', file=sys.stderr)
     return 0
+
+
+NO_DICT = False
+
+
+def ensure_dict():
+    """first run: fetch the dictionary into KICE_CACHE; offline or without pyarrow, carry on without it"""
+    if NO_DICT or os.environ.get('KICE_PHRASE_DICT'): return
+    out = dict_path()
+    if not out or os.path.exists(out): return
+    try:
+        fetch_dict()
+    except Exception as e:
+        print(f'사전을 받지 못함({e.__class__.__name__}): 사전 없이 검사함. 나중에 --fetch-dict로 다시 받을 수 있음', file=sys.stderr)
 
 
 @lru_cache(None)
 def std_dict():
     d = {}
-    path = dict_path()
+    path = None if NO_DICT else dict_path()
     if path and os.path.exists(path):
         for line in open(path, encoding='utf-8'):
             f = line.rstrip('\n').split('\t')
@@ -1358,11 +1372,13 @@ def files_of(args):
 
 def main():
     if '--fetch-dict' in sys.argv: return fetch_dict()
-    global FC_MODE
+    global FC_MODE, NO_DICT
+    NO_DICT = '--no-dict' in sys.argv
     if '--hints' in sys.argv: FC_MODE = 'hint'
     args = [x for x in sys.argv[1:] if not x.startswith('--')]
     if not args:
         print(__doc__.split('\n')[1]); return 2
+    ensure_dict()
     lex = default_lex()
     n = 0
     for f in files_of(args):

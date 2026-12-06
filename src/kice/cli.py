@@ -85,7 +85,7 @@ def cmd_check(a):
         return run('korgen', a.files).returncode
     if a.what == 'phrase':
         return run('phrase', a.files + (['--fetch-dict'] if getattr(a, 'fetch_dict', False) else [])
-                   + (['--hints'] if getattr(a, 'hints', False) else [])).returncode
+                   + (['--hints'] if getattr(a, 'hints', False) else []) + (['--no-dict'] if getattr(a, 'no_dict', False) else [])).returncode
     if a.what == 'gen':
         return run('gencheck', a.files + (['--sn'] if a.sn else []) + (['--kice'] if a.kice else []) + (['--no-points'] if getattr(a, 'no_points', False) else [])).returncode
     rc = 0
@@ -189,7 +189,8 @@ def main(argv=None):
     q.add_argument('trdir'); q.add_argument('out'); q.add_argument('--no-points', action='store_true', help='source has no [n점] (workbooks): do not require it'); ts_opts(q); q.set_defaults(f=cmd_gen, style='kice-math')
     q = s.add_parser('check', help='gen FILE|DIR: KICE writing format; phrase FILE|DIR: wording against KICE usage; pdf OUT.pdf: glyph collisions + rules on ink')
     q.add_argument('what', choices=['gen', 'kor', 'phrase', 'pdf']); q.add_argument('files', nargs='*')
-    q.add_argument('--fetch-dict', action='store_true', help='phrase: download 표준국어대사전 (CC BY-SA, not shipped) into KICE_CACHE')
+    q.add_argument('--fetch-dict', action='store_true', help='phrase: download 표준국어대사전 (CC BY-SA, not shipped) into KICE_CACHE again; the first check does it by itself')
+    q.add_argument('--no-dict', action='store_true', help='phrase: check without 표준국어대사전 (no download)')
     q.add_argument('--hints', action='store_true', help='phrase: also print [띄어쓰기 확인] hints (noun+noun compounds missing from the dictionary; may be fine)')
     q.add_argument('--sn', action='store_true'); q.add_argument('--kice', action='store_true'); q.add_argument('-v', '--verbose', action='store_true'); q.add_argument('--no-points', action='store_true')
     q.set_defaults(f=cmd_check)

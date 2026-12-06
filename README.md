@@ -45,8 +45,8 @@ with it are practice material; do not present them as official KICE papers.
 - Suggests wording for math questions (`kice check phrase`): spacing and spelling such as 그 중 → 그중, and the
   phrasing KICE has used since 2022, with how often and in which questions. It only suggests. On the 828 questions of
   KICE's 18 math papers from 2022 to 2027, each checked against usage counted without its own paper, it suggests
-  nothing. Spacing checks against 표준국어대사전 need `--fetch-dict`, which
-  downloads the dictionary (CC BY-SA) into `KICE_CACHE`; it is not shipped.
+  nothing. Spacing follows 표준국어대사전. The dictionary is CC BY-SA and not shipped: the first check downloads it
+  (about 15 MB) into `KICE_CACHE`. Without a connection, or with `--no-dict`, the dictionary checks are skipped.
 - Converts KICE PDFs you have into line files, and measures kice's output against them.
 
 ## Install
@@ -123,7 +123,7 @@ within 3 pt / 10 pt, against 99.6% and 65.5% / 89.5% with KICE's line breaks.
 | Typeset line files into a PDF | `kice typeset OUT.pdf DIR [--style kice-math\|kice-kor\|kice-eng] [--year Y] [--session 6월\|9월\|수능\|예시] [--auto-break 2] [--report r.json]` |
 | Check, typeset and inspect your own questions in one run | `kice gen DIR OUT.pdf --year 2027` |
 | Check line files against KICE's writing conventions | `kice check gen FILE\|DIR` (math), `kice check kor FILE\|DIR` (Korean) |
-| Suggest KICE wording and spacing for math questions | `kice check phrase FILE\|DIR [--fetch-dict] [--hints]` |
+| Suggest KICE wording and spacing for math questions | `kice check phrase FILE\|DIR [--no-dict] [--fetch-dict] [--hints]` |
 | Check a PDF for colliding glyphs and rules touching ink | `kice check pdf OUT.pdf` |
 | Draw a figure file as SVG or PDF | `kice figure kd IN.dsl OUT.svg [--width-mm 78]` |
 | Draw a figure scene (JSON) as PDF or PNG | `kice figure scene SPEC.json OUT.pdf`, `kice figure render SPEC.json OUT.png` |
