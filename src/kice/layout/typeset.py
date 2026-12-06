@@ -112,7 +112,7 @@ def glyph_style(ch, key):
 
 PW, PH = 842, 1191
 from kice.values.page import COLS, TEXT_X, DISP_X   # column edges, text / display indents (values table)
-from kice.values.page import MATH_SLOT_2028, KOR_PAGES_2028, COL_NUM_2028, SAMPLE_2028 as S28   # 2028 (provisional, values table)
+from kice.values.page import MATH_SLOT_2028, KOR_PAGES_2028, COL_NUM_2028, SAMPLE_2028 as S28, NUM_2028, BLANK as BLANK_AT, HEADER_2028 as H28, MATH_LABEL_2028 as ML28, COPYRIGHT as COPYRIGHT_AT   # 2028 (provisional, values table)
 TOP, BOTTOM = 160.4, 1068.0
 # Vertical rhythm measured on KICE 2025 수능 국어 (baseline to baseline unless noted)
 # Numbers below are 16-exam measurements.
@@ -330,6 +330,7 @@ def adv(ch, bold, size):
 TITLE_XS = (365.24, 392.60, 427.94, 453.81)
 SUBJECT_TITLE = config.get('SUBJECT_TITLE', styles.PROFILE['subject'])   # four glyphs on KICE's title places ('수학영역' for math)
 TEXT_STROKE = False
+COPYRIGHT_ON = config.get('COPYRIGHT', '0') == '1' and not config.get('WORKBOOK_COL_W')   # KICE's blue line: off unless asked (reproducing a KICE paper)
 CLOSING = config.get('CLOSING')   # '' = last page (one item), '화법과 작문' = next elective, unset = no box
 PAGE0, TOTAL = 1, None    # first printed page number and total pages (argv[4], e.g. 13/20)
 ELECTIVE = None            # '(언어와 매체)' / '(화법과 작문)' / '' to force; None = judge from the text (argv[3])
@@ -406,6 +407,9 @@ NUM_SIZE, NUM_PITCH = (13.5, 6.84) if BIG_NUM else (13.0, 6.55)
 NUM_TEXT = (18.84, 25.68) if BIG_NUM else (18.24, 24.78)
 if not MATH:
     BIG_NUM, NUM_SIZE, NUM_PITCH, NUM_TEXT = EXAM_YEAR <= 2023, 13.0, 6.55, (18.2, 24.8)    # as before (국어 not measured)
+NUM_FACE = None      # 2022~2027: 한양견명조 as text ('b')
+if ONE_BOOKLET:      # 2028 on: KICE's GG_Medium 13.8pt, ours 한양신명조 filled and stroked (values table NUM_2028)
+    NUM_FACE, NUM_SIZE, NUM_PITCH, NUM_TEXT = NUM_2028['face'], NUM_2028['size'], NUM_2028['pitch'], NUM_2028['text']
 # question figures, KICE ink box vs ours (64 figures, 62 of them the same height):
 # shifts to the picture top (after a text / number line) and to the next baseline under it (text / choices), added to
 # the 23.8 / 24.5 / 30.7 / 30.1 below. Three eras:
@@ -746,6 +750,8 @@ class Canvas:
         # total sits where KICE's second digit does.
         # 예시문항 (provisional): the box 1.38 lower (y 1083.48~1105.5), its digits (a narrower face, GG_Medium 12pt)
         # 1.44 lower at pitch 6.0 / 6.12, the total ending at 442.14 (국어 p1~p16, 수학 p1~p12 the same)
+        if COPYRIGHT_ON:
+            self.copyright()
         dy = S28['page_box_dy'] if SAMPLE else 0.0
         sh.draw_rect(fitz.Rect(395.7, 1082.1 + dy, 446.22, 1104.12 + dy)); sh.draw_line((446.22, 1082.1 + dy), (395.7, 1104.12 + dy))
         sh.finish(width=0.36); sh.commit()
@@ -756,7 +762,6 @@ class Canvas:
             tot = str(TOTAL or self.total or n)
             for i, ch in enumerate(tot):
                 self.text(x1 - (len(tot) - i) * p1, b1, ch, 'pn', 12)
-            self.copyright()
         else:
             for i, ch in enumerate(str(n)):
                 self.text(399.9 + i * 7.74, 1093.68, ch, 'pn', 12)
@@ -772,7 +777,11 @@ class Canvas:
         sub = self.subject.get(len(self.doc))    # keyed by page of this document
         if first:
             self.title_block(sub)
-        for ch, tx, ddx in zip(SUBJECT_TITLE, TITLE_XS if not first else (), styles.PROFILE.get('title_dx_run', (0, 0, 0, 0))):
+        if SAMPLE and not first:
+            xs_, b_, z_, p_ = S28['title_run']
+            for ch, tx in zip(SUBJECT_TITLE, xs_):
+                self.text(tx, b_, ch, 'tg', z_, sx=p_ / z_)
+        for ch, tx, ddx in zip(SUBJECT_TITLE, TITLE_XS if not (first or SAMPLE) else (), styles.PROFILE.get('title_dx_run', (0, 0, 0, 0))):
             self.glyph_path(tx - ddx - (82.32 if sub else 0), 133.72, ch, 'sg', 27.48, 0.939, 0.0333)
         if sub and not first:
             for ch, tx in zip(sub, (395.32, 408.44, 433.59, 458.67, 483.82, 495.76, 520.91, 546.06)):
@@ -794,22 +803,31 @@ class Canvas:
         # KICE restarts the top page number on elective pages (its p18 shows 2); the footer keeps the global one
         di = len(self.doc)
         num = str(di - min(self.subject) + 1) if di in self.subject else str(n)
+        if SAMPLE:
+            # KICE GG_Medium 33pt at pitch 16.5 from 87.9 / to 754.02, baseline 134.88; page 1 draws it twice, the second
+            # 0.9 lower. Ours 한양신명조 at 90 % stroked (SAMPLE_2028 top_no_face) with its text layer underneath
+            sx_, w_, w1_, dx_, pit_ = S28['top_no_face']
+            nx = 87.9 if int(num) % 2 == 0 else 754.02 - pit_ * len(num)
+            for ch in num:
+                for ddx, ddy in (((0, 0), (-0.06, 0.9)) if first else ((0, 0),)):
+                    self.glyph_path(nx + dx_ + ddx, S28['top_no_base'] + ddy, ch, 'hs', 33, sx_, (w1_ if first else w_) / 33)
+                self.text(nx, S28['top_no_base'], ch, 'hs', 33, sx=sx_, st=(1, 1, 0, 0, -1))
+                nx += pit_
+            return
         pa = [FONTS[glyph_style(ch, 'pn')[0]].glyph_advance(ord(ch)) * 33 * 0.9 for ch in num]
         nx = 87.9 if int(num) % 2 == 0 else 754.06 - sum(pa)
-        for ch, a in zip(num, pa):                         # 신명 견명조 33pt at 90 %, baseline 135.12 (예시 134.88)
-            self.text(nx, S28['top_no_base'] if SAMPLE else 135.12, ch, 'pn', 33, sx=0.9)
+        for ch, a in zip(num, pa):                         # 신명 견명조 33pt at 90 %, baseline 135.12
+            self.text(nx, 135.12, ch, 'pn', 33, sx=0.9)
             nx += a
 
     COPYRIGHT = '이 문제지에 관한 저작권은 한국교육과정평가원에 있습니다.'
 
     def copyright(self):
-        """the blue line under the footer box of the 예시문항 file (provisional): GulimChe 10.02pt, colour (0.047, 0.047,
-        1.0), from x 495.48 at baseline 1113.96, Hangul pitch 9.79, space and '.' 4.87 (KICE's 2027 PDFs carry the same
-        line, never drawn here). No 굴림 here: 중고딕 fitted to that pitch."""
-        x, base, size, ph, po, rgb = S28['copyright']
+        """KICE's blue line under the footer box (values table COPYRIGHT, by 학년도), 신명 중고딕 in place of 굴림"""
+        x, base, size, sx, ph, po, rgb, bold = by_paper(COPYRIGHT_AT, EXAM_YEAR)
         for c in self.COPYRIGHT:
             if c != ' ':
-                self.glyph_path(x, base, c, 'jg', size, 0.95, 0.0, color=rgb)
+                self.glyph_path(x, base, c, 'jg', size, sx, bold, color=rgb)
             x += ph if 0xac00 <= ord(c) <= 0xd7a3 else po
 
     # glyph ink boxes of '제1교시' and '홀수형' on KICE's first page (identical on 2024~2026 수능 p1, 600 dpi):
@@ -841,7 +859,11 @@ class Canvas:
                 self.fit_glyph(c, face(c, 'b'), box, KYOSI_W)
         k, c0 = 1.452, 421.15
         dx = -97.0 if sub else 0.0
-        for ch, tx, ddx in zip(SUBJECT_TITLE, TITLE_XS, styles.PROFILE.get('title_dx_first', (0, 0, 0, 0))):
+        if SAMPLE:
+            xs_, b_, z_, p_ = S28['title_first']
+            for ch, tx in zip(SUBJECT_TITLE, xs_):
+                self.text(tx, b_, ch, 'tg', z_, sx=p_ / z_)
+        for ch, tx, ddx in zip(SUBJECT_TITLE, TITLE_XS if not SAMPLE else (), styles.PROFILE.get('title_dx_first', (0, 0, 0, 0))):
             self.glyph_path(c0 + (tx - c0) * k + dx - ddx, 154.1 + (133.72 - 111.5) * k, ch, 'sg', 27.48 * k, 0.939, 0.0333)
         if sub:
             for ch, tx in zip(sub, (395.32, 408.44, 433.59, 458.67, 483.82, 495.76, 520.91, 546.06)):
@@ -858,7 +880,7 @@ class Canvas:
         '…예시문항 문제지' in a 태고딕 face 21pt (no longer 디나루), pitches Hangul 18.32, digits 11.83, space 10.47,
         centred on 420.91 at baseline 134.1 (KICE x 216.66~625.15); '제n교시' 19.98pt 견명조-like with the digit at
         21pt, origins 98.76 / 122.82 / 138.6 / 157.56 at baseline 181.2, in a 0.54 stadium x 87.9~187.08,
-        y 158.46~189.66. The title is drawn as in 2027 (KICE's text 42.9pt at x 340.98~501.02, baseline 189.78)."""
+        y 158.46~189.66. The title is text in the same 태고딕 (SAMPLE_2028 title_first; 2027: a 신그래픽 picture)."""
         line = SERIES_LINE if config.get('SERIES_LINE') else SERIES_LINE.replace(' 문제지', ' 예시문항 문제지')
         c0, base, size, ph, pd, ps = S28['series']
         adv_ = lambda c: ps if c == ' ' else ph if 0xac00 <= ord(c) <= 0xd7a3 else pd
@@ -985,7 +1007,8 @@ class Canvas:
         xs, ys, dx, dy, stroke = st
         # Text-mode strokes are off: at least one phone viewer draws them far wider than asked. The faces that
         # needed thickening are replaced by the real ones; what is left would gain 0.02~0.04pt at most.
-        key = (font, round(sx * xs, 4), ys, round(stroke * size, 4) if TEXT_STROKE else 0)
+        # stroke < 0: invisible text (render mode 3) over glyphs drawn as paths, so the text layer still reads them
+        key = (font, round(sx * xs, 4), ys, -1 if stroke < 0 else round(stroke * size, 4) if TEXT_STROKE else 0)
         if key not in self.tw:
             self.tw[key] = fitz.TextWriter(self.page.rect)
         # Scaling is a morph about the page origin per writer, so positions are stored pre-divided.
@@ -995,8 +1018,8 @@ class Canvas:
         if self.page is None:
             return
         for (_, sx, ys, lw), tw in self.tw.items():
-            tw.write_text(self.page, morph=(fitz.Point(0, 0), fitz.Matrix(sx, ys)), render_mode=2 if lw else 0)
-            if lw:      # fill-and-stroke thickens the face; the writer hard-codes its line width, so set ours
+            tw.write_text(self.page, morph=(fitz.Point(0, 0), fitz.Matrix(sx, ys)), render_mode=3 if lw < 0 else 2 if lw else 0)
+            if lw > 0:      # fill-and-stroke thickens the face; the writer hard-codes its line width, so set ours
                 xref = self.page.get_contents()[-1]
                 data, n = re.subn(rb'\n[\d.]+ w\n', b'\n%g w\n' % lw, self.doc.xref_stream(xref))
                 assert n >= 1
@@ -1014,6 +1037,12 @@ class Canvas:
         if self.dry:
             return
         cells, size = ln.cells, ln.size
+        ublank = None
+        if ONE_BOOKLET and len(cells) > 4 and cells[-3][0] == '[' and cells[-1][0] == ']' and all(c[2] for c in cells[-3:]) \
+                and cells[-4][0] == ' ' and not cells[-4][2]:
+            # 2028: an underlined mark ending a line ('학 생 : __[A]__') is an answer blank: the rule runs to the line's
+            # end with the mark centred over it (2028 예시 국어 p1: rule 494.64~741.66, [A] centre 618.1)
+            ublank, cells = ''.join(c[0] for c in cells[-3:]), cells[:-3]
         x = x0 + ln.indent * HAN * size / SIZE
         if (MATH and cells and len(cells[0][0]) > 2 and cells[0][0][0] == '$' and ln.align == 'L'
                 and not getattr(ln, 'disp', False) and not getattr(ln, 'nopad', False)):
@@ -1132,10 +1161,42 @@ class Canvas:
         if eqp is not None:
             eqp.shape.commit()
         sh.commit()
-        if ln.right:
-            w = sum(adv(c, False, size) for c in ln.right)
+        bk = by_paper(BLANK_AT, EXAM_YEAR)
+        if ublank:
+            sh = self.page.new_shape()
+            sh.draw_line((x, y + 3.1), (x1 - bk[4], y + 3.1)); sh.finish(width=uw); sh.commit()
+            xr = (x + x1 - bk[4] - sum(adv(c, False, size) for c in ublank)) / 2
+            for c in ublank:
+                self.text(xr, y, c, face(c, 'r'), size)
+                xr += adv(c, False, size)
+        right = ln.right or ''
+        if right.startswith('\t'):
+            # an answer blank (kor2tr '\t\t': the mark had its own frame, '◦논의: [A]', '학생3 : [가]') is a frame from the
+            # next word's place to the line's end with its mark centred (values BLANK); KICE sets '**[A]**' in 한양견명조
+            # before 2028, the 2028 예시 in body text
+            top, bot, lg, rg, _, bold = bk
+            b = int(bold and '**' in right)
+            mk = MARK.sub('', right).strip()
+            bl = x - lg + (adv(' ', False, size) if cells else 0.0)
+            sh = self.page.new_shape()
+            sh.draw_rect(fitz.Rect(bl, y - top, x1 - rg, y + bot)); sh.finish(width=0.36); sh.commit()
+            xr = (bl + x1 - rg - sum(adv(c, b, size) for c in mk)) / 2
+            for c in mk:
+                if c != ' ':
+                    self.text(xr, y, c, face(c, 'b' if b else 'r'), size)
+                xr += adv(c, b, size)
+        elif '**' in right:
+            # a bold mark at the line's end with no frame ('시간을 착각했어.  [B]', 2023 9월 화작 38): 한양견명조, no asterisks
+            rc = [(c, b) for c, b, *_ in runs(right)]
+            xr = x1 - sum(adv(c, b, size) for c, b in rc)
+            for c, b in rc:
+                if c != ' ':
+                    self.text(xr, y, c, face(c, 'b' if b else 'r'), size)
+                xr += adv(c, b, size)
+        elif right:
+            w = sum(adv(c, False, size) for c in right)
             xr = x1 - w
-            for c in ln.right:
+            for c in right:
                 if c != ' ':
                     self.text(xr, y, c, face(c, 'r'), size)
                 xr += adv(c, False, size)
@@ -1789,6 +1850,14 @@ def math_label(cv, text, x0, rule_y, layout):
     w = 110.3 if text == '5지선다형' else 79.2
     sh = cv.page.new_shape()
     sh.draw_rect(fitz.Rect(x0 - 0.1, rule_y + 12.6, x0 + w, rule_y + 36.3)); sh.finish(width=0.36); sh.commit()
+    if ONE_BOOKLET:     # 2028: 태고딕 15.0 on a 17.16 pitch (values MATH_LABEL_2028)
+        L = ML28; st = (1, 1, L['dx'] / L['size'], L['dy'], 0); yb = rule_y + L['base']
+        x = x0 + (L['first'][0] if text == '5지선다형' else L['first'][1])
+        if text == '5지선다형':
+            cv.text(x0 + L['five'], yb, '5', 'tg', L['size'], sx=L['sx'], st=st)
+        for i, ch in enumerate(text.lstrip('5')):
+            cv.text(x + L['pitch'] * i, yb, ch, 'tg', L['size'], sx=L['sx'], st=st)
+        return
     if text == '5지선다형':
         cv.text(x0 + 21.0, rule_y + 29.74, '5', 'xt', 14.47, sx=1.0)
         xs = [x0 + 29.58 + 15.12 * i for i in range(4)]; chars = '지선다형'
@@ -2558,10 +2627,13 @@ def _place(cv, items, xl, xr, c, off, q=None, ys=None):
             if m:
                 # 한양견명조 13pt/13.5pt: digit pitch NUM_PITCH, then the period
                 nx = xl
-                for d in m.group(1):
-                    cv.text(nx, y, d, 'b', NUM_SIZE)
+                for d in m.group(1) + '.':
+                    if NUM_FACE:
+                        cv.glyph_path(nx, y, d, NUM_FACE, NUM_SIZE, 1.0, NUM_2028['stroke'] / NUM_SIZE)
+                        cv.text(nx, y, d, NUM_FACE, NUM_SIZE, sx=1.0, st=(1, 1, 0, 0, -1))   # its text layer
+                    else:
+                        cv.text(nx, y, d, 'b', NUM_SIZE)
                     nx += NUM_PITCH     # 한양견명조 13pt: advance 6.95 less tracking (13.5pt: 6.84)
-                cv.text(nx, y, '.', 'b', NUM_SIZE)
                 it.cells, it.indent = it.cells[m.end():], 0
                 it.uw = 0.54                # KICE underlines stem words at 0.54, everything else at 0.48
                 cv.draw_line(it, xl + num_text_x(m.group(1)), xr_l, y)
@@ -2969,6 +3041,9 @@ def header(cv, hdr, x0, x1, y):
     parts = [p.strip() for p in hdr.replace('~', '～').replace('∼', '～').split('⏎')]
     W = {'[': 3.18, ']': 3.24, '(': 5.16, ')': 5.16, '.': 4.14, ',': 4.74, '～': 10.33, ' ': 5.16}   # the comma sits 0.6 into its 4.74
 
+    if ONE_BOOKLET:
+        return header_2028(cv, parts, x0, x1, y)
+
     def hw(ch):
         if ch in W:
             return W[ch]
@@ -3007,6 +3082,50 @@ def header(cv, hdr, x0, x1, y):
                     bracket(xx, y, ch)
             elif ch != ' ':
                 cv.text(xx + (0.6 if ch == ',' else 0), y, ch, 'g', SIZE)
+            xx += ws[i] + (extra if i in gaps else 0)
+        if pi + 1 < len(parts):
+            y += 18.35
+    return y
+
+
+def header_2028(cv, parts, x0, x1, y):
+    """2028 on: the set header in one 태고딕 face at 11.52 with KICE's 2028 advances (values HEADER_2028). A line that
+    would run past the column gives up the same share of every Hangul and space advance (KICE p1: 9.48 / 4.75); a
+    line followed by another is justified by its word spaces, as before."""
+    z = H28['size']
+
+    def hw(ch):
+        return H28['adv'][ch] if ch in H28['adv'] else H28['digit'] if ch.isdigit() else H28['hangul'] if is_cjk(ch) \
+            else FONTS[glyph_style(ch, 'g')[0]].glyph_advance(ord(ch)) * SX * z
+
+    for pi, part in enumerate(parts):
+        xx = x0 + (20.0 if pi else 0)
+        close = part.find(']') if pi == 0 else -1
+        ws = [hw(ch) for ch in part]
+        gaps = [i for i, ch in enumerate(part) if ch == ' ' and i > close + 1]
+        flex_ = [i for i, ch in enumerate(part) if ch == ' ' or is_cjk(ch)]
+        lw = z * H28['sx'] if is_cjk(part[-1]) else ws[-1]          # the last glyph's ink
+        over = sum(ws[:-1]) + lw - (x1 - xx)
+        if over > 0 and flex_:
+            f_ = 1 - over / sum(ws[i] for i in flex_)
+            ws = [w * f_ if i in flex_ else w for i, w in enumerate(ws)]
+        extra = (x1 - xx - sum(ws[:-1]) - lw) / len(gaps) if pi + 1 < len(parts) and gaps and over <= 0 else 0
+        for i, ch in enumerate(part):
+            if ch in '[]' and 'xt' in FONTS:
+                cv.text(xx, y - 0.3, ch, 'xt', z)
+            elif ch in '[]':
+                if not cv.dry:
+                    sh = cv.page.new_shape()        # the outline bracket of header() at 11.52
+                    ex, l, r, sl, sr = z * SX, *((0.072, 0.295, 0.072, 0.170) if ch == '[' else (0.001, 0.224, 0.126, 0.224))
+                    top, bot = y - 0.3 - 0.798 * z, y - 0.3 + 0.124 * z
+                    sh.draw_rect(fitz.Rect(xx + sl * ex, top, xx + sr * ex, bot))
+                    sh.draw_rect(fitz.Rect(xx + l * ex, top, xx + r * ex, top + 0.08 * z))
+                    sh.draw_rect(fitz.Rect(xx + l * ex, bot - 0.08 * z, xx + r * ex, bot))
+                    sh.finish(width=0, color=None, fill=(0, 0, 0)); sh.commit()
+            elif is_cjk(ch) and _has('tg', ch):
+                cv.text(xx, y, ch, 'tg', z, sx=H28['sx'], st=(1, 1, 0, H28['dy'], 0))
+            elif ch != ' ':
+                cv.text(xx, y, ch, 'g', z)
             xx += ws[i] + (extra if i in gaps else 0)
         if pi + 1 < len(parts):
             y += 18.35

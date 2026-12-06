@@ -865,7 +865,8 @@ def render(items, ctx):
             continue
         k += 1
     # a small frame holding only a mark ('[A]', 'ⓐ') beside a line (an answer blank: '제목: [A]'): the mark is set at
-    # the right of that line ('\t'), not as a frame of its own (KICE: same baseline, 2023_수능 ~ 2026_수능 작문)
+    # the right of that line, not as a frame of its own (KICE: same baseline, 2023_수능 ~ 2026_수능 작문); two tabs
+    # ('\t\t') say the frame was there: the typesetter draws it to the line's end with the mark centred
     k = 0
     while k + 2 < len(flat):
         a_, m_, z_ = flat[k:k + 3]
@@ -874,7 +875,7 @@ def render(items, ctx):
             host = next((f for f in flat if f.get('line') and not f.get('inbox') and f is not m_ and f.get('pc') == m_['pc']
                          and abs(f['y'] - m_['y']) < 3 and '\t' not in f['t']), None)
             if host is not None:
-                host['t'] = host['t'] + '\t' + m_['t']
+                host['t'] = host['t'] + '\t\t' + m_['t']
                 host['g'] = host['g'] + m_['g']
                 del flat[k:k + 3]
                 continue
@@ -885,10 +886,11 @@ def render(items, ctx):
         host = next((f for f in flat if f.get('line') and f is not m_ and f.get('pc') == m_['pc'] and f.get('inbox') == m_.get('inbox')
                      and abs(f['y'] - m_['y']) < 3 and '\t' not in f['t'] and f.get('ind') != 'C'), None)
         if host is not None:
-            host['t'] = host['t'] + '\t' + m_['t']
-            host['g'] = host['g'] + m_['g']
             i_ = flat.index(m_)
-            if 0 < i_ < len(flat) - 1 and flat[i_ - 1].get('t') == '<<BOX>>' and flat[i_ + 1].get('t') == '<<END>>':
+            framed = 0 < i_ < len(flat) - 1 and flat[i_ - 1].get('t') == '<<BOX>>' and flat[i_ + 1].get('t') == '<<END>>'
+            host['t'] = host['t'] + ('\t\t' if framed else '\t') + m_['t']      # '\t\t': it had a frame (see above)
+            host['g'] = host['g'] + m_['g']
+            if framed:
                 del flat[i_ - 1:i_ + 2]      # the answer blank's own frame goes with its mark
             else:
                 flat.remove(m_)
