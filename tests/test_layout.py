@@ -93,6 +93,12 @@ k8 = probe("import os, tempfile\nw, v = ' '.join(['가나다라'] * 40), ' '.joi
 check('국어 break: [A] bracket renumbered', isinstance(k8, list) and k8[1][0] >= 2 and k8[1][1] >= 2 and
       k8[0] == sum(k8[1]) and k8[2] == [['[A]', k8[1][0], k8[1][0] + k8[1][1] - 1]], str(k8))
 
+# 9. 국어 pull-back: a 4-syllable word overflowing 5pt is pulled (limit -6 + 3.75 * 4 = 9pt), one overflowing 12pt is not
+k9 = probe("c = [(ch, 0, False, False) for ch in '가나 다라마바 사']\nt = T.Line(0, '', True, 'L', T.SIZE); t.cells = c[:7]\n"
+           "w = t.natural()\nprint(json.dumps([T.kor_pull(c, 0, 4, 2, w - 5, T.SIZE), T.kor_pull(c, 0, 4, 2, w - 12, T.SIZE)]))",
+           STYLE='kice-kor', AUTO_BREAK='2')
+check('국어 break: pull-back by word length', k9 == [7, 2], str(k9))
+
 for x in fails:
     print('FAIL', x)
 print(f'{len(done) - len(fails)} of {len(done)} passed' if fails else 'all passed')

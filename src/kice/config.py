@@ -18,6 +18,7 @@ VARS = {
     'KOR_BRK_S': ('typeset', '국어 AUTO_BREAK: pt a line may run over per word space (default 0, the measured best)'),
     'KOR_SQ_S': ('typeset', '국어 AUTO_BREAK: per-space allowance (pt) for a paragraph squeezed to save a line (default 0 = off; 0.25 measured)'),
     'KOR_SQ_F': ('typeset', '국어 AUTO_BREAK: a paragraph is squeezed when its last line fills less than this share of its room (default 0.2)'),
+    'KOR_PULL': ('typeset', '국어 AUTO_BREAK: "A,C": the straddling word is pulled back when it overflows by at most A + C pt per syllable (default -6,3.75; off = never)'),
     'PITCH_SCALE': ('typeset', 'line pitch factor to fit a page budget'),
     'PAGE_PITCH': ('typeset', 'per-page pitch, "3:18.5,4:18.7"'),
     'SRC_PAGES': ('typeset', '국어: 0 = ignore the line files\' source places (PAGE:/COL:, HPAGE:/HCOL:, <<COLBREAK>>; default 1: start questions, set headers and passage parts in those columns, squeezing a page that overflows)'),

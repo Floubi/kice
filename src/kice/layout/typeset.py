@@ -1947,6 +1947,14 @@ KOR_BS = float(config.get('KOR_BRK_S') or 0)     # 국어 AUTO_BREAK: pt a line 
 # 3pt 112 -> 111, 10pt 121 -> 119 of 210)
 KOR_SQ_S = float(config.get('KOR_SQ_S') or 0)
 KOR_SQ_F = float(config.get('KOR_SQ_F') or 0.2)
+# the straddling word is pulled back when it overflows by at most -6 + 3.75 pt per syllable of it: KICE's editors
+# squeeze a line further for a longer word (a logistic on 6,650 straddle points of 2022~2025, 664 pulled, gives
+# -3.1 + 4.1 per syllable; grid best with paragraphs not worse). Free run 2022~2025: lines 12,648 -> 12,675 of 16,759;
+# 2026~2027, never tuned on: 6,693 -> 6,701 of 8,752; layout 2022~2026 within 3pt 590 -> 592, 10pt 659 -> 661 of
+# 1,047, 2027 unchanged; KICE's normal-spacing lines 5,032 -> 5,016 of 5,193 (kbreak-20261206 pull3_*.log, lm_kbp_*)
+# KOR_PULL=A,C sets it, KOR_PULL=off turns it off
+_kp = config.get('KOR_PULL') or '-6,3.75'
+KOR_PULL = None if _kp == 'off' else tuple(float(x) for x in _kp.split(','))
 HS_MIN = 0.97
 BREAK_PROBE = [] if config.get('BREAK_PROBE') else None      # BREAK_PROBE=file.json: fit numbers of every line
 NO_START = set('.,?!):;]}’”…·%')
@@ -2355,6 +2363,8 @@ def kor_ends(cells, lo, rooms, size, bs=0.0):
             else:
                 break
         e = N if F >= N else kor_settle(cells, s, F)
+        if KOR_PULL is not None and F < N and e < N:
+            e = kor_pull(cells, s, F, e, r, size)
         if e <= s:
             e = N
         out.append((s, e))
@@ -2363,6 +2373,25 @@ def kor_ends(cells, lo, rooms, size, bs=0.0):
             s += 1
         li += 1
     return out
+
+
+def kor_pull(cells, s, F, e, r, size):
+    """KOR_PULL=A,C: the word holding the first syllable past F, when the line does not take it whole, is pulled up
+    when it runs over the room by at most A + C pt per syllable of it (as the English rule, engbreak.pull)"""
+    N, k = len(cells), F
+    while k < N and cells[k][0] == ' ':
+        k += 1
+    a, b = k, k
+    while a > s and cells[a - 1][0] != ' ':
+        a -= 1
+    while b < N and cells[b][0] != ' ':
+        b += 1
+    if b <= e:
+        return e
+    u = sum(1 for c in cells[a:b] if c[0] != ' ' and c[0] not in KB_PUNCT)
+    t = Line(0, '', True, 'L', size)
+    t.cells = cells[s:b]
+    return b if u > 0 and t.natural() - r <= KOR_PULL[0] + KOR_PULL[1] * u else e
 
 
 def kor_lines(cells, lo, rooms, size, bs=None):
