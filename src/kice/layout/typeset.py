@@ -112,7 +112,7 @@ def glyph_style(ch, key):
 
 PW, PH = 842, 1191
 from kice.values.page import COLS, TEXT_X, DISP_X   # column edges, text / display indents (values table)
-from kice.values.page import MATH_SLOT_2028, KOR_PAGES_2028, COL_NUM_2028, SAMPLE_2028 as S28, NUM_2028, BLANK_2028, HEADER_2028 as H28, MATH_LABEL_2028 as ML28, COPYRIGHT as COPYRIGHT_AT   # 2028 (provisional, values table)
+from kice.values.page import MATH_SLOT_2028, KOR_PAGES_2028, COL_NUM_2028, SAMPLE_2028 as S28, NUM_2028, BLANK as BLANK_AT, HEADER_2028 as H28, MATH_LABEL_2028 as ML28, COPYRIGHT as COPYRIGHT_AT   # 2028 (provisional, values table)
 TOP, BOTTOM = 160.4, 1068.0
 # Vertical rhythm measured on KICE 2025 수능 국어 (baseline to baseline unless noted)
 # Numbers below are 16-exam measurements.
@@ -316,7 +316,7 @@ def adv(ch, bold, size):
 TITLE_XS = (365.24, 392.60, 427.94, 453.81)
 SUBJECT_TITLE = config.get('SUBJECT_TITLE', styles.PROFILE['subject'])   # four glyphs on KICE's title places ('수학영역' for math)
 TEXT_STROKE = False
-COPYRIGHT_ON = config.get('COPYRIGHT', '1') != '0' and not config.get('WORKBOOK_COL_W')   # KICE's blue line, every page
+COPYRIGHT_ON = config.get('COPYRIGHT', '0') == '1' and not config.get('WORKBOOK_COL_W')   # KICE's blue line: off unless asked (reproducing a KICE paper)
 CLOSING = config.get('CLOSING')   # '' = last page (one item), '화법과 작문' = next elective, unset = no box
 PAGE0, TOTAL = 1, None    # first printed page number and total pages (argv[4], e.g. 13/20)
 ELECTIVE = None            # '(언어와 매체)' / '(화법과 작문)' / '' to force; None = judge from the text (argv[3])
@@ -1132,28 +1132,42 @@ class Canvas:
         if eqp is not None:
             eqp.shape.commit()
         sh.commit()
+        bk = by_paper(BLANK_AT, EXAM_YEAR)
         if ublank:
             sh = self.page.new_shape()
-            sh.draw_line((x, y + 3.1), (x1 - BLANK_2028[4], y + 3.1)); sh.finish(width=uw); sh.commit()
-            xr = (x + x1 - BLANK_2028[4] - sum(adv(c, False, size) for c in ublank)) / 2
+            sh.draw_line((x, y + 3.1), (x1 - bk[4], y + 3.1)); sh.finish(width=uw); sh.commit()
+            xr = (x + x1 - bk[4] - sum(adv(c, False, size) for c in ublank)) / 2
             for c in ublank:
                 self.text(xr, y, c, face(c, 'r'), size)
                 xr += adv(c, False, size)
-        mk = MARK.sub('', ln.right or '').strip()
-        if ONE_BOOKLET and re.fullmatch(r'\[.\]', mk):
-            # 2028: an answer blank ('학생3 : [가]') is a frame to the line's end with its mark centred (values BLANK_2028)
-            bl = x - BLANK_2028[2] + (adv(' ', False, size) if cells else 0.0)
+        right = ln.right or ''
+        if right.startswith('\t'):
+            # an answer blank (kor2tr '\t\t': the mark had its own frame, '◦논의: [A]', '학생3 : [가]') is a frame from the
+            # next word's place to the line's end with its mark centred (values BLANK); KICE sets '**[A]**' in 한양견명조
+            # before 2028, the 2028 예시 in body text
+            top, bot, lg, rg, _, bold = bk
+            b = int(bold and '**' in right)
+            mk = MARK.sub('', right).strip()
+            bl = x - lg + (adv(' ', False, size) if cells else 0.0)
             sh = self.page.new_shape()
-            sh.draw_rect(fitz.Rect(bl, y - BLANK_2028[0], x1 - BLANK_2028[3], y + BLANK_2028[1])); sh.finish(width=0.36); sh.commit()
-            xr = (bl + x1 - BLANK_2028[3] - sum(adv(c, False, size) for c in mk)) / 2
+            sh.draw_rect(fitz.Rect(bl, y - top, x1 - rg, y + bot)); sh.finish(width=0.36); sh.commit()
+            xr = (bl + x1 - rg - sum(adv(c, b, size) for c in mk)) / 2
             for c in mk:
                 if c != ' ':
-                    self.text(xr, y, c, face(c, 'r'), size)
-                xr += adv(c, False, size)
-        elif ln.right:
-            w = sum(adv(c, False, size) for c in ln.right)
+                    self.text(xr, y, c, face(c, 'b' if b else 'r'), size)
+                xr += adv(c, b, size)
+        elif '**' in right:
+            # a bold mark at the line's end with no frame ('시간을 착각했어.  [B]', 2023 9월 화작 38): 한양견명조, no asterisks
+            rc = [(c, b) for c, b, *_ in runs(right)]
+            xr = x1 - sum(adv(c, b, size) for c, b in rc)
+            for c, b in rc:
+                if c != ' ':
+                    self.text(xr, y, c, face(c, 'b' if b else 'r'), size)
+                xr += adv(c, b, size)
+        elif right:
+            w = sum(adv(c, False, size) for c in right)
             xr = x1 - w
-            for c in ln.right:
+            for c in right:
                 if c != ' ':
                     self.text(xr, y, c, face(c, 'r'), size)
                 xr += adv(c, False, size)

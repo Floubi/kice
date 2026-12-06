@@ -65,8 +65,14 @@ NUM_2028 = dict(face='hs', size=13.8, stroke=0.4, pitch=6.87, text=(18.48, 25.44
 # an answer blank in a dialogue from 2028 (provisional; 2028 예시 국어 p2 '학생3 : [가]'): a frame from where the next
 # word would start (134.04; '학생4 :' text at 134.22) to 394.92, 12.3 above and 3.36 below the baseline 903.6 (rule
 # 0.36), its mark centred in body text (ink 254.7~274.25 in 134.04~394.92); p1 '학 생 : [A]' an underline instead
-# (494.64~741.66, 3.24 under the baseline, [A] centred). Right ends against our line ends: 2.0 / 3.9 short
-BLANK_2028 = (12.3, 3.36, 0.18, 2.0, 3.9)   # frame top / bottom from the baseline, left before the pen, right gaps
+# (494.64~741.66, 3.24 under the baseline, [A] centred). Right ends against our line ends: 2.0 / 3.9 short.
+# 2022~2027 the same frame (8 line-end blanks in 6 papers, y2028vis/blank/kframes.py: '◦논의: [A]' 2022 9월,
+# '제목: [A]' 2024 수능, '있다. [A]' 2025 수능, '학생: ㉠' x3 2024 9월, 'Ⓐ' 2023 9월, 'ⓐ' 2026 6월): top 10.84~11.18
+# (median 11.1), bottom 2.98~3.36 (3.15), mark centred to 0.05; a bold '**[A]**' in 한양견명조, ㉠ ⓐ in body text
+# frame top / bottom from the baseline, left before the pen, right gap of the frame, right gap of the underline, bold mark
+BLANK_OLD = (11.1, 3.15, 0.18, 2.0, 3.9, True)
+BLANK = {2022: BLANK_OLD, 2023: BLANK_OLD, 2024: BLANK_OLD, 2025: BLANK_OLD, 2026: BLANK_OLD, 2027: BLANK_OLD,
+         2028: (12.3, 3.36, 0.18, 2.0, 3.9, False)}
 # set headers from 2028 (provisional; 2028 예시 국어, 12 headers, y2028vis/hdr28.py, hdrfit.py): one face (TT83788E8E,
 # 태고딕) at 11.52 (2027: 11.21 in three faces); advances Hangul 10.02 (107 of 198; a header that would run past the
 # column is squeezed: p1 9.48), digit 6.46, wave 10.34, space 5.70, '[' 3.55, ']' 3.57, '(' ')' 3.55, '.' ',' 3.43;
@@ -80,7 +86,7 @@ HEADER_2028 = dict(size=11.52, hangul=10.02, digit=6.46, sx=0.92, dy=0.016,
 MATH_LABEL_2028 = dict(size=15.0, sx=0.93, dy=0.016, dx=-0.45, base=29.58, pitch=17.16, five=16.62, first=(28.98, 15.72))       # frame top above / bottom below the baseline, frame left before the pen
 
 KEYS = ['COLS', 'TEXT_X', 'DISP_X', 'COL_W', 'DISP_MAX_STEM', 'DISP_MAX_BOX', 'DISP_STEM', 'DISP_BOX',
-        'BRK_C_KICE', 'BRK_C_AUTO2', 'BRK_LAST_AUTO2', 'MATH_SLOT_2028', 'KOR_PAGES_2028', 'COL_NUM_2028', 'SAMPLE_2028', 'NUM_2028', 'BLANK_2028', 'HEADER_2028', 'MATH_LABEL_2028', 'COPYRIGHT']
+        'BRK_C_KICE', 'BRK_C_AUTO2', 'BRK_LAST_AUTO2', 'MATH_SLOT_2028', 'KOR_PAGES_2028', 'COL_NUM_2028', 'SAMPLE_2028', 'NUM_2028', 'BLANK', 'HEADER_2028', 'MATH_LABEL_2028', 'COPYRIGHT']
 A = 'position audit of 16 papers'
 # script: the author's measuring script, not shipped
 PROV = {
@@ -113,8 +119,9 @@ PROV = {
                       rule='every paper', script='y2028vis cright.py'),
     'NUM_2028': dict(papers=['2028 예시 국어·수학 (provisional)'], n='75 numbers (45 + 30), digit ink of 1~9 at 600 dpi',
                      rule='the one paper', script='y2028vis digbox.py, numtx.py'),
-    'BLANK_2028': dict(papers=['2028 예시 국어 (provisional)'], n='1 answer blank (p2)', rule='the one paper',
-                       script='PDF drawings and text layer'),
+    'BLANK': dict(papers=['2022 9월', '2023 9월', '2024 9월', '2024 수능', '2025 수능', '2026 6월', '2028 예시 국어 (provisional)'],
+                  n='8 line-end blanks (2022~2027), 2 (2028)', rule='median (2022~2027); the one paper (2028)',
+                  script='y2028vis/blank/kframes.py; PDF drawings and text layer'),
     'HEADER_2028': dict(papers=['2028 예시 국어 (provisional)'], n='12 headers, 198 Hangul advances', rule='the one paper',
                         script='y2028vis hdr28.py, hdrfit.py'),
     'MATH_LABEL_2028': dict(papers=['2028 예시 수학 (provisional)'], n='2 labels (p1, p9)', rule='the one paper',

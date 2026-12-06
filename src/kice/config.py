@@ -28,7 +28,7 @@ VARS = {
     'SERIES_LINE': ('typeset', 'header series line (default from the style profile)'),
     'WORKBOOK_COL_W': ('typeset', 'workbook mode: one wide column of this width in pt (values/page.py); unset = KICE two-column page'),
     'SUBJECT_TITLE': ('typeset', 'title glyphs (default from the style profile)'),
-    'COPYRIGHT': ('typeset', "KICE's blue copyright line under the footer box, as on every KICE page: 1 = draw (default), 0 = off (papers that are not KICE's)"),
+    'COPYRIGHT': ('typeset', "KICE's blue copyright line under the footer box: 0 = off (default; practice papers are not KICE's and must not claim its ownership), 1 = draw it, only when reproducing a KICE paper"),
     'CLOSING': ('typeset', "closing notice box: '' = last-page notice, '화법과 작문' = notice naming the next elective, unset = none"),
     'P1_ALIGN': ('typeset', "first-page alignment rule (compare_all sets '1' from 2026 9월)"),
     'FRAC_NUM_AL': ('typeset', 'fraction numerator alignment (default 0.04)'),
