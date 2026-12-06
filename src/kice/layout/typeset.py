@@ -231,8 +231,22 @@ def line_AH(cells, size, F=None, frame=False):
     return A, H
 
 
+# Line measurements below are pure functions of a line's cells (and size, flags); a layout runs them again and again
+# (2026_수능 국어 common, 327 layout passes: eq_room 644k calls, natural 120k, kor_kind 334k), so they are kept by
+# content: the same cells give the same value, a line whose cells were changed gets a new key
+_MEMO_LINE = {}
+
+
 def eq_room(cells, size, F=None, frame=False):
     """extra room a line's formulas need above and below plain text (fractions, integrals, sums)"""
+    key = ('eq_room', tuple(cells), size, F, frame)
+    v = _MEMO_LINE.get(key)
+    if v is None:
+        v = _MEMO_LINE[key] = _eq_room(cells, size, F, frame)
+    return v
+
+
+def _eq_room(cells, size, F=None, frame=False):
     if styles.PROFILE['subject'] == '수학영역':
         # up: this line's ascent over plain text's; dn: how much further the next baseline moves than after plain
         # text ((H - A) and the spacing share; negative when a formula raises A but not H, e.g. a number line's x^3)
@@ -456,6 +470,14 @@ def eq_tail(src, size):
 
 
 def advances(cells, size):
+    key = ('advances', tuple(cells), size)
+    v = _MEMO_LINE.get(key)
+    if v is None:
+        v = _MEMO_LINE[key] = tuple(_advances(cells, size))
+    return list(v)
+
+
+def _advances(cells, size):
     """Advance after each cell, with KICE's context rules: a circled label before an underlined word
     stands 2.58pt further off, the space after a Latin letter or a hyphen is narrow (2.2pt of white
     instead of 4.56), and a word frame takes room on both sides."""
@@ -637,6 +659,13 @@ class Line:
 
     def natural(self):
         """Width of the ink: advances with their context rules, without the tracking after the last glyph."""
+        key = ('natural', tuple(self.cells), self.size, bool(getattr(self, 'disp', False)))
+        v = _MEMO_LINE.get(key)
+        if v is None:
+            v = _MEMO_LINE[key] = self._natural()
+        return v
+
+    def _natural(self):
         cs = self.cells
         if not cs:
             return 0.0
@@ -2237,6 +2266,14 @@ def kor_kind(ln):
     """국어 passage line kinds the spacing rules below tell apart"""
     if not isinstance(ln, Line):
         return None
+    key = ('kor_kind', tuple(ln.cells), ln.align, ln.size, ln.src)
+    v = _MEMO_LINE.get(key)
+    if v is None:
+        v = _MEMO_LINE[key] = _kor_kind(ln)
+    return v
+
+
+def _kor_kind(ln):
     plain = ''.join(c for c, *_ in ln.cells).strip()
     if re.fullmatch(r'\([가-라]\)', plain):
         return 'label'
@@ -2309,20 +2346,23 @@ def _place(cv, items, xl, xr, c, off, q=None, ys=None):
         k += 1
         if KOR_P and not stack:
             kp = None if it is None else kp if isinstance(it, Line) else 'other'
-        if isinstance(it, tuple) and not cv.dry:
+        # after_blank runs on in the dry layout pass too (it was set only when drawing, so the dry pass took a sized
+        # blank (kor2tr '~ 12.0') at a full line: 2024_수능 p8 left held 46 passage units dry, 50 drawn); only
+        # height() measuring leaves it alone
+        if isinstance(it, tuple) and not cv.measuring:
             cv.after_blank = False
         if it is None:
             if stack:
                 c += PITCH * 0.54       # blank line inside a box: 28.3 baseline to baseline
             elif q is None:
                 c += PITCH              # blank line in a passage is one full line (or the size the next line carries)
-                if not cv.dry:
+                if not cv.measuring:
                     cv.after_blank = True
         elif isinstance(it, Line):
             if q is None and not stack and getattr(cv, 'after_blank', False):
                 if getattr(it, 'pre_blank', None) is not None:
                     c += it.pre_blank * PITCH / PITCH0 - PITCH     # kor2tr '~ 12.0': the blank's size at the full pitch
-                if not cv.dry:
+                if not cv.measuring:
                     cv.after_blank = False
             if q is not None and not stack and MATH and not getattr(it, 'tabs', None):
                 # five choices written one per line ('① ..' / '② ..' / ...): one row as KICE sets them when they fit
@@ -3150,6 +3190,7 @@ def build(out):
         MEMO['qsq'] = {}      # rules-only: (page, column) -> overflow of a question kept by Q_SQUEEZE (run)
         MEMO['dec'] = []      # 국어 column decisions the page budget may turn over (build)
         MEMO['pos'] = {}      # where each set header ('h', n) and question ('q', n) went: (page, column) (layout search)
+        MEMO['posy'] = {}     # ... and its natural baseline, shared gaps above it in its column, column id (search dump)
         MEMO['htop'] = 0      # set headers opening a column (layout search)
         MEMO['pp'] = []       # passage column parts: (first question, lines, ends the passage) (layout search)
         next_col()
@@ -3200,6 +3241,7 @@ def build(out):
                     y = state['y'] + SET_MIN
                 mark()
                 MEMO['pos'][('h', min(s['QS']))] = (cv.pages, state['col'])
+                MEMO['posy'][('h', min(s['QS']))] = (y, stats[state['id']]['g'], state['id'])
                 MEMO['htop'] += state['y'] is None
                 if not layout:      # where each set header went (kice.measure.kor_compare reads it)
                     report.setdefault('headers', []).append(dict(q=min(s['QS']), page=len(cv.doc), col=state['col'],
@@ -3397,6 +3439,7 @@ def build(out):
                     base = state['y'] + gap
                 state['nq'] = state.get('nq', 0) + 1
                 stats[state['id']]['nq'] = state['nq']
+                MEMO['posy'][('q', n)] = (base, stats[state['id']]['g'], state['id'])
                 if MATH:
                     pageq.setdefault(cv.pages, set()).add(n)    # electives are found by question number (23~)
                 mark()
@@ -3454,6 +3497,34 @@ def build(out):
         budget = 12 if max(qn_) < 35 else 4 if min(qn_) >= 35 else None     # KOR_BUDGET note: common / an elective
         if ONE_BOOKLET:
             budget = KOR_PAGES_2028     # 2028 on: 1~45 in one booklet (provisional, values table)
+    def col_extra(stats, dry):
+        """each column's share of its leftover height per shared gap (the real pass's extra; the layout search's dump)"""
+        extra = {}
+        for cid, st in stats.items():
+            if st['g']:
+                # shared columns end at a median baseline of 1061.5; those ending in passage text at 1057.7
+                room = (LAST_BASE - (6.6 if st.get('last') == 'p' else 2.8) - st['nb']) / st['g']
+                if styles.PROFILE['subject'] == '수학영역' and st.get('nq'):
+                    room = (LAST_BASE - 2.8 - st['nb']) / (st['g'] + 1)     # one more equal share under the last question
+                # KICE fills its last column too; ours may hold very little, so a gap there stops at 200
+                extra[cid] = max(0.0, room if st['over'] else min(200.0 - Q_MIN, room))
+                if styles.PROFILE['subject'] != '수학영역' and st['g'] == 1 and room + Q_MIN > 259.0:
+                    # 국어: a single gap that would grow past 259 stays near 225 and KICE leaves the foot empty
+                    extra[cid] = min(extra[cid], 225.0 - Q_MIN)
+        if CLOSING is not None and stats:
+            last = max(stats)
+            if last % 2 == 1 and stats[last]['g']:
+                # the closing box takes the foot of the last right column: shared space stops 24pt above its rule
+                top = Canvas.closing_box(dry, CLOSING or None)
+                room = (top - 24.0 - stats[last]['nb']) / stats[last]['g']
+                if styles.PROFILE['subject'] != '수학영역':
+                    # 국어: KICE gives the space under the last question one more equal share, down to 26 above the box
+                    # (29 section-end columns with question gaps, 15 papers 2022~2026, work2/r4/secend.py: U0 26 median;
+                    # last question's place |err|<=3 2 -> 16, sum |err| 1255 -> 139)
+                    room = (top - 26.0 - stats[last]['nb']) / (stats[last]['g'] + 1)
+                extra[last] = max(0.0, min(extra.get(last, 0.0), room))
+        return extra
+
     def off(st):
         # columns past (+) or short of (-) the section's last column; +0.5 when that column runs into the closing box
         o = max(st) - (2 * budget - 1)
@@ -3556,7 +3627,7 @@ def build(out):
                 st = run(d_, {})
                 memo = dict(MEMO)
                 f = feats(st, memo, fl)
-                seen[k] = dict(fl=k, st=st, memo=memo, f=f, off=off(st), s=sum(W.get(n, 0.0) * v for n, v in f.items()))
+                seen[k] = dict(fl=k, st=st, memo=memo, f=f, off=off(st), s=sum(W.get(n, 0.0) * v for n, v in f.items()), cv=d_)
             return seen[k]
         beam = [ev(frozenset()), ev(frozenset(FLIP))]
         for _ in range(D_):
@@ -3573,12 +3644,17 @@ def build(out):
             # the beam keeps the best-scored, a layout off its page budget counting 10 a column
             beam = sorted({id(x): x for x in nxt}.values(), key=lambda x: -x['s'] + 10 * abs(x['off']))[:B_]
         pool = [x for x in seen.values() if x['off'] == 0]
+        def ys_(x):
+            # the baseline each item gets in the real pass: natural place + its column's share per shared gap above it
+            ex = col_extra(x['st'], x['cv'])
+            return {f"{k[0]}{k[1]}": round(y + g * ex.get(c, 0.0), 2) for k, (y, g, c) in x['memo']['posy'].items()}
         if config.get('KOR_SEARCH_DUMP'):
             with open(config.get('KOR_SEARCH_DUMP'), 'a') as fh:
                 for x in pool:
                     fh.write(json.dumps(dict(sec='/'.join(os.path.normpath(sys.argv[2]).split('/')[-3:-1]), f=x['f'],
                                              fl=sorted(map(list, x['fl'])),
-                                             pos={f"{k[0]}{k[1]}": v for k, v in x['memo']['pos'].items()}), ensure_ascii=False) + '\n')
+                                             pos={f"{k[0]}{k[1]}": v for k, v in x['memo']['pos'].items()},
+                                             y=ys_(x)), ensure_ascii=False) + '\n')
         b = max(pool, key=lambda x: x['s'])
         FLIP.clear(); FLIP.update(dict.fromkeys(b['fl'], True)); COL_PITCH.clear(); COL_PITCH.update(cp0)
         dry = Canvas(); dry.dry = dry.layout = True
@@ -3631,30 +3707,7 @@ def build(out):
             last = max(stats)
         if PAGE_PITCH.get(pg, 1.0) < 1.0:
             print(f'last page {pg} tightened to {PAGE_PITCH[pg]} for the closing box', file=sys.stderr)
-    extra = {}
-    for cid, st in stats.items():
-        if st['g']:
-            # shared columns end at a median baseline of 1061.5; those ending in passage text at 1057.7
-            room = (LAST_BASE - (6.6 if st.get('last') == 'p' else 2.8) - st['nb']) / st['g']
-            if styles.PROFILE['subject'] == '수학영역' and st.get('nq'):
-                room = (LAST_BASE - 2.8 - st['nb']) / (st['g'] + 1)     # one more equal share under the last question
-            # KICE fills its last column too; ours may hold very little, so a gap there stops at 200
-            extra[cid] = max(0.0, room if st['over'] else min(200.0 - Q_MIN, room))
-            if styles.PROFILE['subject'] != '수학영역' and st['g'] == 1 and room + Q_MIN > 259.0:
-                # 국어: a single gap that would grow past 259 stays near 225 and KICE leaves the foot empty
-                extra[cid] = min(extra[cid], 225.0 - Q_MIN)
-    if CLOSING is not None and stats:
-        last = max(stats)
-        if last % 2 == 1 and stats[last]['g']:
-            # the closing box takes the foot of the last right column: shared space stops 24pt above its rule
-            top = Canvas.closing_box(dry, CLOSING or None)
-            room = (top - 24.0 - stats[last]['nb']) / stats[last]['g']
-            if styles.PROFILE['subject'] != '수학영역':
-                # 국어: KICE gives the space under the last question one more equal share, down to 26 above the box
-                # (29 section-end columns with question gaps, 15 papers 2022~2026, work2/r4/secend.py: U0 26 median;
-                # last question's place |err|<=3 2 -> 16, sum |err| 1255 -> 139)
-                room = (top - 26.0 - stats[last]['nb']) / (stats[last]['g'] + 1)
-            extra[last] = max(0.0, min(extra.get(last, 0.0), room))
+    extra = col_extra(stats, dry)
     cv = Canvas(); cv.total = dry.pages
     # KICE's elective part is questions 35~45; a page that holds only those carries the elective's name
     cv.subject = {pg: suffix for pg, qs in pageq.items() if suffix and min(qs) >= 35}
