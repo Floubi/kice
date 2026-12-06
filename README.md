@@ -23,8 +23,8 @@ with it are practice material; do not present them as official KICE papers.
 ## What it does
 
 - Typesets line files into an exam PDF: header, 5지선다형 and 단답형 sections, answer choices, boxed conditions,
-  tables, figures and page numbers. The math and Korean house styles are included, and the rules change with the
-  year and session you choose.
+  tables, figures and page numbers. The math, Korean and English house styles are included, and the math and Korean
+  rules change with the year and session you choose.
 - Korean papers: passages with their [n～m] headers, questions, 〈보기〉 boxes, underlines and markers such as ㉠
   and ⓐ, tables, the elective sections (화법과 작문, 언어와 매체), and pictures inserted as SVG, PDF or PNG.
 - English papers: the 8-page A3 paper with its listening section, notices, tables, answer blanks and pictures.
@@ -202,8 +202,13 @@ remaining difference is where KICE leaves space at the foot of a column, which v
 columns filled the same way, and follows no rule we could measure.
 
 English, KICE's 2022 to 2027 papers (18 papers; 954 items: 810 question starts, 108 set headers such as [16～17]
-and 36 listening notices). The values were measured on 2022 to 2025. The 2026 and 2027 papers were measured only
-at the end, and the 2027 수능 paper only once, on the final code.
+and 36 listening notices). The values were tuned on 2022 to 2025 and the 2026 and 2027 papers were used only to
+check them; the 2027 수능 paper was measured once, on the final code: 53 items, all on KICE's page and column,
+73.6% within 3 pt and 92.5% within 10 pt, the same in both columns.
+
+English keeps the line breaks of the converted file (`kice convert eng`), so these figures measure page and column
+breaks and vertical spacing only. Under "kice's own breaks" kice chooses the page and column breaks itself; under
+"KICE's breaks" it follows the page and column recorded in the converted file.
 
 | Measure (`kice measure eng`) | kice's own breaks | KICE's breaks |
 |---|---|---|
@@ -212,8 +217,8 @@ at the end, and the 2027 수능 paper only once, on the final code.
 | Median distance, over the items on KICE's page and column | 1.4 pt | 1.2 pt |
 | The 2026 and 2027 papers alone: page and column / 3 pt / 10 pt | 99.7% / 68.6% / 92.5% | 100% / 71.7% / 95.9% |
 
-The four items kice puts in another column are all question 6, which KICE ends the first column with in 12 papers
-and starts the second with in 5. As in Korean, most of the remaining distance is spacing that changes from paper
+The four items kice puts in another column are all question 6, which KICE ends the first column with in 13 papers
+and starts the second with in 5 of the 18. As in Korean, most of the remaining distance is spacing that changes from paper
 to paper without a rule we could measure.
 
 2028, provisional: KICE's sample papers for the 2028 exam (one paper each, 45 Korean and 30 math questions), which
