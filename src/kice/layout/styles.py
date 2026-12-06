@@ -1,4 +1,4 @@
-"""House styles: KICE (평가원) 국어 and 수학. Select with STYLE=<id> (default kice-math)."""
+"""House styles: KICE (평가원) 국어, 수학 and 영어 (kice-eng: kice.layout.eng). Select with STYLE=<id> (default kice-math)."""
 import os
 from kice import config   # every environment switch is listed in kice/config.py
 
@@ -10,6 +10,8 @@ PROFILES = {
                      cover='kice', period='제1교시'),
     'kice-math': dict(publisher='kice', subject='수학영역', series_line='{year}학년도 대학수학능력시험 문제지',
                       cover='kice', period='제2교시', **MATH_TITLE),
+    'kice-eng': dict(publisher='kice', subject='영어영역', series_line='{year}학년도 대학수학능력시험 문제지',
+                     cover='kice', period='제3교시'),
 }
 STYLE_ID = config.get('STYLE', 'kice-math')
 if STYLE_ID not in PROFILES:

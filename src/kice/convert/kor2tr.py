@@ -25,6 +25,7 @@ TOP, BOT = 150.0, 1075.0    # running head above, page box and copyright line be
 TITLE_Y = 224.0             # a section's first page: its title block ends at the rule 218.3
 ELECTIVES = ('화법과 작문', '언어와 매체')
 DROPPED = []                # inline pictures left out: (page, bbox)
+KEEP_Q_IND = False          # a question's own lines keep their indent (eng2tr: the passage set in the question)
 
 
 def font_name(f):
@@ -189,7 +190,7 @@ def page_items(doc, pi, sec_first, sec_last, outpages):
     notice = None
     if sec_last:
         for g in gs:
-            if g['c'] in '※*' and col_of(g['x']) == 1 and g['y'] > 700 and \
+            if g['c'] in '※*\ue02a' and col_of(g['x']) == 1 and g['y'] > 700 and \
                     '확인' in ''.join(h['c'] for h in gs if abs(h['y'] - g['y']) < 2 and h['x'] > g['x']):
                 notice = g['y'] - 20
     def furniture(g):
@@ -515,8 +516,12 @@ def group(nodes):
 
 # ---------------------------------------------------------------- text of a line
 
+WEIGHT = {'B': 1, 'G': 2}          # glyph role -> cell weight (eng2tr adds its own)
+WMARK = {1: '**', 2: '^^'}          # cell weight -> inline mark
+
+
 def flags(g):
-    b = {'B': 1, 'G': 2}.get(g['r'], 0)
+    b = WEIGHT.get(g['r'], 0)
     return (b, g.get('u', False), g.get('w', False))
 
 
@@ -574,8 +579,8 @@ def line_text(gl, right=None):
         s = ''
         if a[2] and not b[2]: s += ']]'
         if a[1] and not b[1]: s += '__'
-        if a[0] != b[0] and a[0]: s += {1: '**', 2: '^^'}[a[0]]
-        if a[0] != b[0] and b[0]: s += {1: '**', 2: '^^'}[b[0]]
+        if a[0] != b[0] and a[0]: s += WMARK[a[0]]
+        if a[0] != b[0] and b[0]: s += WMARK[b[0]]
         if b[1] and not a[1]: s += '__'
         if b[2] and not a[2]: s += '[['
         return s
@@ -749,7 +754,7 @@ def render(items, ctx):
                 x1 = used[-1]['x1'] if used else right
                 ind = fmt_ind((x0 - left) / HAN)
                 topq = ctx == 'Q' and not inbox
-                if topq:
+                if topq and (not KEEP_Q_IND or re.match(r'^\*\*\d+\.\*\*', t)):
                     ind = '0'
                     t = re.sub(r'^\*\*(\d+\.)\*\*', r'\1', t)      # the engine sets the number in its own bold
                 elif x0 - left > 30 and abs(x1 - right) < 3 and '\t' not in t:
@@ -791,7 +796,10 @@ def render(items, ctx):
                 xs_t = xs_rows[0] if len(set(xs_rows)) == 1 else '/'.join(xs_rows)
                 sz_ = sorted(x['s'] for x in tg if not x['c'].isspace())
                 res.append(dict(t=f'<<TABLE xs={xs_t} s={sz_[len(sz_) // 2]:.1f}>>' if sz_ else '<<TABLE>>', g=[], marker=True))
-                marks = {ri: cs for (tid, ri, cs) in rowmark.values() if tid == id(n)}
+                marks = {}
+                for (tid, ri, cs) in sorted(rowmark.values(), key=lambda v: v[2][0]['y']):
+                    if tid == id(n):
+                        marks.setdefault(ri, []).extend(cs)      # (영어 10: one tall row, a mark per text line)
                 for ri, row in enumerate(rows):
                     cells = []
                     gs_ = list(marks.get(ri, []))

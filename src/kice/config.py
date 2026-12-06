@@ -10,7 +10,7 @@ VARS = {
     'KICE_FONT_DIR': ('paths', 'folder with the fonts you supply (FONTS.md); default ~/.local/share/kice/fonts'),
     'KICE_CACHE': ('paths', 'glyph outline cache and figure failure log; default ~/.cache/kice'),
     'KICE_CORPUS': ('paths', 'optional measuring workspace: kicepdf/, all14/, papers.txt, gold3_formulas.jsonl'),
-    'STYLE': ('typeset', 'house style: kice-math (default) | kice-kor (styles.py)'),
+    'STYLE': ('typeset', 'house style: kice-math (default) | kice-kor | kice-eng (styles.py; kice-eng is set by kice.layout.eng)'),
     'EXAM_YEAR': ('typeset', '학년도; picks the year rules in typeset/eqtype (default 2027)'),
     'EXAM_SESSION': ('typeset', '6월 | 9월 | 수능 | 예시 (the 2028 예시문항 file furniture, provisional)'),
     'EXAM_NO': ('typeset', 'series number shown in the header line; also picks boxed-blank geometry'),
@@ -38,6 +38,7 @@ VARS = {
     'BRK_LAST': ('typeset', "allowance for keeping the question's last word / [n점] on the line (default by year)"),
     'EQ_OPS': ('eq', "'narrow' forces the pre-2025 operator spacing"),
     'REPORT': ('output', 'file.json: per-question fit report'),
+    'REPORT_ROWS': ('output', '영어 (kice.layout.eng): 1 = REPORT also lists every row (question, kind, page, column, baseline)'),
     'DUMP_LINES': ('output', 'file.json: every typeset line and figure'),
     'BREAK_PROBE': ('output', 'file.json: fit measurements for every line'),
     'TYPESET_TRACE': ('output', 'traceback on engine errors'),
@@ -55,6 +56,7 @@ VARS = {
     'EQGOLD': ('measure', 'eqaudit gold formulas jsonl (gold3)'),
     'EQCAPS': ('measure', 'eqaudit: 0 = lay formulas out without their question\'s capital roles (line files)'),
     'KORDIR': ('measure', '국어 line-file set to measure with `kice measure kor` (kor2tr output; default kor)'),
+    'ENGDIR': ('measure', '영어 line-file set to measure with `kice measure eng` (eng2tr output folders <paper>/trace.json + common/tr; default eng)'),
     'KICE_NO_TYPESET': ('measure', '1 = kor_compare reuses the PDFs and reports of an earlier run with the same TAG'),
 }
 

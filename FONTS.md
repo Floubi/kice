@@ -90,9 +90,16 @@ Install these on your system, or put them in KICE_FONT_DIR, which is searched fi
 |---|---|
 | UnBatang.ttf, UnBatangBold.ttf, UnDotum.ttf, UnDotumBold.ttf, UnGraphicBold.ttf | fonts-unfonts-core |
 | batang.ttf | fonts-baekmuk |
-| LiberationSerif-Regular.ttf, LiberationSerif-Italic.ttf | fonts-liberation |
+| LiberationSerif-Regular.ttf, LiberationSerif-Italic.ttf, LiberationSerif-Bold.ttf, LiberationSerif-BoldItalic.ttf, LiberationSans-Bold.ttf | fonts-liberation |
 | latinmodern-math.otf | fonts-lmodern (or TeX Live) |
 | Gaegu-Bold.ttf (optional, figure scenes) | Google Fonts, OFL |
+
+### 영어 (STYLE=kice-eng)
+
+KICE sets English text in Times New Roman. kice uses Liberation Serif instead: its advance widths are the same, so
+the lines break where KICE's do. The English papers also set a few titles in Arial Black. No free font has its
+metrics, so it is optional: copy `ariblk.ttf` from your own Windows or Office installation into KICE_FONT_DIR, or kice
+draws those titles in Liberation Sans Bold, which is narrower. `kice fonts` lists it but does not count it as missing.
 
 ## What kice keeps from the Hancom fonts
 
