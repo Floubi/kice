@@ -70,6 +70,24 @@ def test_breaks():
         assert any(want in m for m in got), (want, got)
 
 
+def test_converted_forms():
+    """converter output the checker must read: a box with its pitch / size, a header broken inside a word"""
+    assert run(Q1, Q2.replace('<<BOX 보기>>', '<<BOX 보기 p=16.80 s=9.98>>')) == []
+    assert run(Q1.replace('답하시오.', '답하⏎시오.'), Q2) == []
+
+
+def test_2028_tilde():
+    """the 2028 sample writes the header range with ∼ (U+223C); ～ is the 2022~2027 form (provisional)"""
+    d = tempfile.mkdtemp()
+    try:
+        open(os.path.join(d, 'q01.lines.txt'), 'w', encoding='utf-8').write(Q1.replace('～', '∼'))
+        open(os.path.join(d, 'q02.lines.txt'), 'w', encoding='utf-8').write(Q2)
+        warns = lambda y: [m for lvl, f, ln, m in K.check_dir(d, y) if lvl == 'WARN' and '물결' in m]
+        assert warns(2028) == [] and warns(2027)
+    finally:
+        shutil.rmtree(d)
+
+
 def test_section_points():
     d = tempfile.mkdtemp()
     try:

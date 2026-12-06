@@ -1,7 +1,8 @@
 """KICE math paper -> our TR files per section, with KICE's own line breaks, figures (crops at KICE's printed width)
 and boxes (<보기> / condition frames), so the engine can set exactly KICE's content.
 usage: python -m kice.convert.kice2tr PDF OUTDIR   -> OUTDIR/{common,e1,e2,e3}/tr/*.lines.txt + OUTDIR/{..}/pages/Pnn.png
-Sections: questions 1-22 on pages 1-8, then each elective 23-30 (4 pages each)."""
+Sections: questions 1-22 on pages 1-8, then each elective 23-30 (4 pages each); from 2028학년도 one section, common,
+with questions 1-30 on every page."""
 import os, re, sys, json, collections
 from kice import config   # every environment switch is listed in kice/config.py
 import pymupdf as f
@@ -15,6 +16,8 @@ FULL = 405.4 - 87.9 - 11.2               # question picture width the engine sca
 doc = f.open(pdf)
 n = min(len(doc), 20)                    # some files carry 홀수형 and 짝수형 back to back (2026 수능: 40 pages)
 sections = [('common', range(0, 8))] + [(f'e{i + 1}', range(8 + 4 * i, 12 + 4 * i)) for i in range((n - 8) // 4)]
+if KP.one_booklet(doc):                 # 2028학년도 on: questions 1-30 in one section (provisional)
+    sections = [('common', KP.one_booklet(doc))]
 # older papers (2010~2021: 30 questions, 가형/나형, 2-page electives 26~30 in 2010~2011 가형): KTR_SECTIONS='name:first-last,...'
 # (0-based pages, worked out from the question numbers); unset = the 2022~ layout above
 if config.get('KTR_SECTIONS'):

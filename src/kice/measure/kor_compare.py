@@ -11,7 +11,7 @@ TAG = sys.argv[1]; only = sys.argv[2:]
 PY = paths.PY
 KORDIR = os.path.abspath(config.get('KORDIR', 'kor'))
 os.makedirs('results', exist_ok=True); os.makedirs('out', exist_ok=True)
-HDR = re.compile(r'HEADER: \[(\d+)～(\d+)\]')
+HDR = re.compile(r'HEADER: \[(\d+)[～∼](\d+)\]')   # ∼ (U+223C): the 2028 예시 sample
 QNUM = re.compile(r'0\|(\d{1,2})\. ')
 
 

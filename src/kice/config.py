@@ -12,7 +12,7 @@ VARS = {
     'KICE_CORPUS': ('paths', 'optional measuring workspace: kicepdf/, all14/, papers.txt, gold3_formulas.jsonl'),
     'STYLE': ('typeset', 'house style: kice-math (default) | kice-kor (styles.py)'),
     'EXAM_YEAR': ('typeset', '학년도; picks the year rules in typeset/eqtype (default 2027)'),
-    'EXAM_SESSION': ('typeset', '6월 | 9월 | 수능'),
+    'EXAM_SESSION': ('typeset', '6월 | 9월 | 수능 | 예시 (the 2028 예시문항 file furniture, provisional)'),
     'EXAM_NO': ('typeset', 'series number shown in the header line; also picks boxed-blank geometry'),
     'AUTO_BREAK': ('typeset', '0 = keep the line breaks in the file, 1 = re-break, 2 = break each paragraph automatically (for your own questions)'),
     'PITCH_SCALE': ('typeset', 'line pitch factor to fit a page budget'),

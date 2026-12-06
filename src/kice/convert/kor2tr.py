@@ -12,6 +12,7 @@ printed over them) are cropped from a 200 dpi page picture at KICE's printed siz
 import sys, os, re, json, collections
 import pymupdf as fitz
 from kice import config, paths
+from kice.convert import fontshape
 
 TRACE = config.get('KTR_TRACE')
 DPI = 200
@@ -67,9 +68,11 @@ def old_hangul(ch):
 def glyphs(pg, pi):
     """every glyph of the text layer, overprinted copies dropped (KICE sets some marks twice)"""
     out, seen = [], set()
+    shape = fontshape.roles(pg.parent)          # hidden font names (2028 sample): roles from the glyph shapes
+    bold = fontshape.fake_bold(pg) if shape else ()
     for sp in pg.get_texttrace():
         fn = font_name(sp['font'])
-        r = role(fn)
+        r = shape.get(sp['font']) or role(fn)
         for u, _, org, bb in sp['chars']:
             ch = chr(u)
             if ch == '​':
@@ -78,7 +81,8 @@ def glyphs(pg, pi):
             if k in seen:
                 continue
             seen.add(k)
-            out.append(dict(c=ch, x=org[0], y=org[1], x1=max(bb[2], org[0] + 0.1), y0=bb[1], s=sp['size'], r=r, f=fn, pi=pi))
+            rr = 'B' if r == 'R' and k in bold else r     # a 명조 glyph overprinted with its stroke: bold
+            out.append(dict(c=ch, x=org[0], y=org[1], x1=max(bb[2], org[0] + 0.1), y0=bb[1], s=sp['size'], r=rr, f=fn, pi=pi))
     return out
 
 
@@ -256,15 +260,19 @@ def page_items(doc, pi, sec_first, sec_last, outpages):
                 changed = True
     # a choice mark alone on its line at a picture's side, level with it ('①' ... '⑤' pointing at parts of a drawing,
     # KICE 2025_9월 8 / 화작 39) is part of the drawing: the crop takes it
+    # or led to it by a run of '·' starting at the picture's edge (2028 예시 24: '······①' right of a question list)
     for g in body:
         if g['c'] not in '①②③④⑤' or any(inside(g, f, 1.5) for f in figs):
             continue
+        same = [h for h in body if h is not g and not h['c'].isspace() and abs(h['y'] - g['y']) < 2 and col_of(h['x']) == col_of(g['x'])
+                and not any(inside(h, k, 1.5) for k in figs)]
+        lead = bool(same) and all(h['c'] == '·' and h['x'] < g['x'] for h in same)
+        reach = g['x'] - min(h['x'] for h in same) + 6 if lead else 6
         # only a picture of its own: a sketch nested in a framed grid row is that grid's, and its mark the row's
         f = next((f for f in figs if not any(k is not f and k[0] - 1 <= f[0] and f[2] <= k[2] + 1 and k[1] - 1 <= f[1]
-                                                and f[3] <= k[3] + 1 for k in figs) and f[1] < g['y'] - 4 and g['y'] < f[3] and (-3 < g['x'] - f[2] < 6 or -3 < f[0] - g['x1'] < 6)), None)
-        # alone on its line apart from what the picture itself holds
-        if f is not None and not any(h is not g and not h['c'].isspace() and abs(h['y'] - g['y']) < 2 and col_of(h['x']) == col_of(g['x'])
-                                     and not any(inside(h, k, 1.5) for k in figs) for h in body):
+                                                and f[3] <= k[3] + 1 for k in figs) and f[1] < g['y'] - 4 and g['y'] < f[3] and (-3 < g['x'] - f[2] < reach or -3 < f[0] - g['x1'] < 6)), None)
+        # alone on its line apart from what the picture itself holds (or its leader)
+        if f is not None and (not same or lead and -3 < min(h['x'] for h in same) - f[2] < 6):
             f[0], f[2] = min(f[0], g['x'] - 0.5), max(f[2], g['x1'] + 0.5)
     # nested figure boxes collapse into the outer one
     figs.sort(key=lambda b: -(b[2] - b[0]) * (b[3] - b[1]))
