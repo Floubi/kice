@@ -119,6 +119,11 @@ OPNAMES = ('exp', 'arcsin', 'arccos', 'arctan', 'sinh', 'cosh', 'tanh', 'coth', 
 # pairs2.json: per-pair gap = the MODE over 45k measured KICE formulas (Hancom's gaps are discrete, other values
 # are author-typed spaces), falling back to the first table (pairs.json, medians within one text span)
 PAIRS = json.load(open(paths.data('eq', 'pairs2.json'), encoding='utf-8'))
+# upright capitals F G P Q R sit 0.065 em above the digit baseline like A B C (the table had F G P at half that,
+# Q R missing). KICE base-size glyphs vs the median digit/italic baseline of their formula, 2022~2025 (tune):
+# F 37/37, G 2/2, P 111/120, Q 37/39, R 3/3 at -0.065 +-0.003; 2026~2027 the same (mathtune/capdy). The prime
+# after any capital stays 0.73 pt under the capital's origin (KICE 84 of 84), i.e. on the baseline (prime code).
+PAIRS['dy'].update({f'{ord(c):04X}': -0.066 for c in 'FGPQR'})
 # corrections from the measured KICE formulas (structure-equal formulas; KICE step = origin to origin):
 #   'n,t' 0.616 was a bad mode ('\sin t' 1.157 em vs KICE 0.668, 3 of 3) -> the fn,it class gap 0.127
 #   'a\cos' no pair (cpair it,fn 0.214) -> as 'a\sin' 0.075 (KICE step 0.598, 4 of 4)
@@ -969,7 +974,8 @@ def _layout(src, size, _toks=None):
             x += (0.22 if last is not None and 0xE000 <= last <= 0xE019 else -0.014 if last == 0x46
                   else 0.068 if last is not None and cls(last) == 'cap' else 0.128) * size
             # after an upright capital the prime sits 0.73 pt (0.066 em) under the capital's origin, which is raised by
-            # dy(c): on the baseline after A B M, 0.37 pt under it after F G P (KICE 106 of 107)
+            # dy(c) = -0.066 for every measured capital: the prime is on the digit baseline (KICE F' 22 of 24 within
+            # 0.01 pt, 2022~2027; the old 0.37 pt drop after F G P came from their half-size dy, now corrected above)
             py = (dy(last) + 0.066) * size if last is not None and 0x41 <= last <= 0x5A else 0.0
             np_ = 1
             while k + 1 < len(toks) and toks[k + 1][0] == 'prime':
