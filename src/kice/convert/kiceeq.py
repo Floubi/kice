@@ -35,6 +35,16 @@ BRACE_PARTS = {0xE078, 0xE079, 0xE07A, 0xE07B}
 # set in the text font HaansoftBatang ('A', 'lim', 'ln', 'sin'), cases braces in its private-use glyphs, upright
 # lower case in HyhwpEQ E01A~E033, and a few codes 2022~ papers never use ('!', 'j', a small degree circle, kappa).
 OLD = bool(config.get('KTR_OLD'))
+
+
+def one_booklet(doc):
+    """2028학년도 on ('20XX학년도' in the page-1 head): one booklet of 30 questions (공통 + 확률과 통계, no electives) ->
+    its pages (2028 예시문항: 12; a file with 홀수형 and 짝수형 back to back: its first half), else None. Provisional
+    (잠정): from the 2028 sample paper."""
+    m = re.search(r'(20\d\d)\s*학년도', doc[0].get_text())
+    if not m or int(m.group(1)) < 2028:
+        return None
+    return range(0, len(doc) if len(doc) <= 20 else len(doc) // 2)
 OLD_PUA = {0xF033C: 0xE078, 0xF081B: 0xE07B, 0xF0354: 0xE079, 0xF0344: 0xE07A}   # cases brace top / ext / middle / bottom
 HAT = 0xE063                         # accent '^' over the next glyph (p-hat)
 PAREN_PIECES = {0xE07C: ('(', 'top'), 0xE07D: ('(', 'ext'), 0xE07E: ('(', 'bot'), 0xE07F: (')', 'top'), 0xE080: (')', 'ext'), 0xE081: (')', 'bot')}
@@ -564,6 +574,12 @@ def _old_pre(pool, base):
             n = G(code, t.x, (t.y0 + b.y1) / 2 + 0.35 * t.s, t.s, (t.x0, t.y0, t.x1, b.y1))
             _TALL.add(id(n))
             pool.append(n)
+    _hats(pool)
+
+
+def _hats(pool):
+    """a hat accent E063 + the glyph under it -> \\hat{..} (older papers; 2028 예시 6 표본비율 p-hat, 확률과 통계 in the
+    common booklet; 2022~2027 papers have none)"""
     for h in [g for g in pool if isinstance(g, G) and g.u == HAT]:
         under = [g for g in pool if isinstance(g, G) and g is not h and g.u != HAT and abs(g.x - h.x) < 0.45 * h.s and abs(g.y - h.y) < 0.5 * h.s]
         if not under: continue
@@ -629,6 +645,8 @@ def tex_row(gs, pix, scale):
     if OLD:
         _old_pre(pool, base)
         _old_matrix(pool, base, pix, scale)
+    else:
+        _hats(pool)
     _int_limits(pool, base, pix, scale)
     glyphs = [g for g in pool if isinstance(g, G)]
     xmax = max([g.x1 for g in glyphs if g.u not in (BAR, ARROW)] + [g.x1 for g in pool if not isinstance(g, G)] or [None])

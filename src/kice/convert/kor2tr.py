@@ -12,6 +12,7 @@ printed over them) are cropped from a 200 dpi page picture at KICE's printed siz
 import sys, os, re, json, collections
 import pymupdf as fitz
 from kice import config, paths
+from kice.convert import fontshape
 
 TRACE = config.get('KTR_TRACE')
 DPI = 200
@@ -67,9 +68,11 @@ def old_hangul(ch):
 def glyphs(pg, pi):
     """every glyph of the text layer, overprinted copies dropped (KICE sets some marks twice)"""
     out, seen = [], set()
+    shape = fontshape.roles(pg.parent)          # hidden font names (2028 sample): roles from the glyph shapes
+    bold = fontshape.fake_bold(pg) if shape else ()
     for sp in pg.get_texttrace():
         fn = font_name(sp['font'])
-        r = role(fn)
+        r = shape.get(sp['font']) or role(fn)
         for u, _, org, bb in sp['chars']:
             ch = chr(u)
             if ch == '​':
@@ -78,7 +81,8 @@ def glyphs(pg, pi):
             if k in seen:
                 continue
             seen.add(k)
-            out.append(dict(c=ch, x=org[0], y=org[1], x1=max(bb[2], org[0] + 0.1), y0=bb[1], s=sp['size'], r=r, f=fn, pi=pi))
+            rr = 'B' if r == 'R' and k in bold else r     # a 명조 glyph overprinted with its stroke: bold
+            out.append(dict(c=ch, x=org[0], y=org[1], x1=max(bb[2], org[0] + 0.1), y0=bb[1], s=sp['size'], r=rr, f=fn, pi=pi))
     return out
 
 

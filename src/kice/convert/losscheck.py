@@ -19,7 +19,7 @@ import pymupdf as f
 from kice.convert import kiceeq as KP
 
 STRUCT = {KP.BAR, KP.ARROW, KP.RADIC} | KP.BRACE_PARTS
-if KP.OLD: KP.INV.setdefault(KP.HAT, '')      # older papers: the hat accent is structure (\\hat)
+KP.INV.setdefault(KP.HAT, '')      # the hat accent is structure (\\hat): older papers, 2028 예시 (2022~2027: none)
 SKIPCMD = {'frac', 'overline', 'sqrt', 'overrightarrow', 'begin', 'end', 'left', 'right', 'boxed', 'displaystyle',
            'textstyle', 'mathrm', 'text', 'rm', 'mathbf', 'quad', 'qquad', ',', ';', '!', ' ', 'dfrac', 'tfrac', 'overset',
            'underset', 'hat', 'bar', 'vec', 'fbox'}
@@ -88,6 +88,8 @@ def main():
     tr = json.load(open(tpath, encoding='utf-8'))
     n = min(len(doc), 20)
     sections = [('common', range(0, 8))] + [(f'e{i + 1}', range(8 + 4 * i, 12 + 4 * i)) for i in range((n - 8) // 4)]
+    if KP.one_booklet(doc):             # 2028학년도 on, as in kice2tr.py
+        sections = [('common', KP.one_booklet(doc))]
     if config.get('KTR_SECTIONS'):      # older papers, as in kice2tr.py
         sections = [(s.split(':')[0], range(int(s.split(':')[1].split('-')[0]), int(s.split(':')[1].split('-')[1]) + 1))
                     for s in config.need('KTR_SECTIONS').split(',')]
