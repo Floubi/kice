@@ -1505,8 +1505,7 @@ def load_sets():
         s['QS'].setdefault(n, d['QUESTION'])
     if KOR_AUTO:
         for s_ in sets.values():
-            if not s_['BRACKETS']:          # (bracket rules count source lines, as for reflow below)
-                s_['PASSAGE'] = kor_break_passage(s_['PASSAGE'])
+            s_['PASSAGE'], s_['BRACKETS'] = kor_break_passage(s_['PASSAGE'], s_['BRACKETS'])
     if REFLOW is not None:
         for s_ in sets.values():
             if not s_['BRACKETS']:          # [A]~[D] side brackets count source lines: keep those passages as they are
@@ -1940,6 +1939,14 @@ AUTO_BREAK = config.get('AUTO_BREAK') in ('1', '2')
 # 2.5pt (AUTO_BREAK=1 with this rule, KICE line files within 3pt: 77.7 -> 76.9%, 10 questions 8~10pt lower, '일 때,' / '[3점]' pushed down)
 AUTO_ONE = config.get('AUTO_BREAK') == '2'
 KOR_AUTO = AUTO_BREAK and not MATH      # 국어: a paragraph written on one source line is broken by kor_ends
+KOR_BS = float(config.get('KOR_BRK_S') or 0)     # 국어 AUTO_BREAK: pt a line may run over per word space (default 0)
+# KOR_SQ_S=0.25: a paragraph whose last line would fill under a fifth of its room is set at 0.25pt per word space when
+# that saves a line (2022~2025 free run: lines 12,648 -> 12,668 of 16,759, net extra lines +99 -> +46; 2026~2027 never
+# tuned on: 6,693 -> 6,709 of 8,752, +99 -> +67; grid S 0.2~0.5 x F 0.15~0.3, kbreak-20261206 explore2b.log). Off by
+# default: layout on 2022~2026 gains (same column 971 -> 977 of 1,047, within 3pt 590 -> 611) but 2027 loses (within
+# 3pt 112 -> 111, 10pt 121 -> 119 of 210)
+KOR_SQ_S = float(config.get('KOR_SQ_S') or 0)
+KOR_SQ_F = float(config.get('KOR_SQ_F') or 0.2)
 HS_MIN = 0.97
 BREAK_PROBE = [] if config.get('BREAK_PROBE') else None      # BREAK_PROBE=file.json: fit numbers of every line
 NO_START = set('.,?!):;]}’”…·%')
@@ -2325,23 +2332,25 @@ KB_PUNCT = set('.,?!)]}’”…·%:;」』〕〉》｣')
 _HG = re.compile(r'[가-힣]')
 
 
-def kor_ends(cells, lo, rooms, size):
-    """KICE's lines for one paragraph's cells from lo: [(start, end)], rooms(i) the text width of line i"""
+def kor_ends(cells, lo, rooms, size, bs=0.0):
+    """KICE's lines for one paragraph's cells from lo: [(start, end)], rooms(i) the text width of line i, bs the pt a
+    line may run over per word space"""
     N = len(cells)
     out, s, li = [], lo, 0
     while s < N:
         seg = cells[s:]
         a = advances(seg, size)
         r = rooms(li)
-        P_, F = 0.0, s
+        P_, F, m = 0.0, s, 0
         for j in range(1, N - s + 1):
             c = seg[j - 1]
             P_ += a[j - 1]
             if c[0] == ' ':
+                m += 1
                 continue
             last = advances(seg[max(0, j - 2):j], size)[-1]
             w = P_ - a[j - 1] + last + (raw(c[0], c[1], size) - adv(c[0], c[1], size))
-            if w <= r + 1e-6:
+            if w <= r + bs * m + 1e-6:
                 F = s + j
             else:
                 break
@@ -2354,6 +2363,23 @@ def kor_ends(cells, lo, rooms, size):
             s += 1
         li += 1
     return out
+
+
+def kor_lines(cells, lo, rooms, size, bs=None):
+    """kor_ends with KICE's paragraph squeeze: (spans, the per-space allowance used). A paragraph whose last line would
+    fill less than KOR_SQ_F of its room is set at KOR_SQ_S pt per word space when that saves a line (bs: the allowance
+    an earlier part of the same paragraph was set at)"""
+    if bs is not None:
+        return kor_ends(cells, lo, rooms, size, bs), bs
+    a = kor_ends(cells, lo, rooms, size, KOR_BS)
+    if KOR_SQ_S <= KOR_BS or len(a) < 2:
+        return a, KOR_BS
+    t = Line(0, '', True, 'L', size)
+    t.cells = cells[a[-1][0]:a[-1][1]]
+    if t.natural() > KOR_SQ_F * rooms(len(a) - 1):
+        return a, KOR_BS
+    b = kor_ends(cells, lo, rooms, size, KOR_SQ_S)
+    return (b, KOR_SQ_S) if len(b) < len(a) else (a, KOR_BS)
 
 
 def kor_settle(cs, s, F):
@@ -2392,28 +2418,31 @@ def kor_cut(it, s, e, first, last):
     return ln
 
 
-def kor_break_passage(items):
+def kor_break_passage(items, brackets=()):
     """AUTO_BREAK, 국어 passages (load_sets, so a paragraph may still run on into the next column): every one-line
-    paragraph outside frames broken at the passage measure"""
-    out, depth = [], 0
+    paragraph outside frames broken at the passage measure. Returns the items and the [A] bracket ranges renumbered:
+    a range over source items a..b covers every line made from them"""
+    out, depth, at = [], 0, []
     for it in items:
+        at.append(len(out))
         if isinstance(it, tuple):
             depth += it[0] in ('BOX', 'SAY', 'TABLE', 'RTABLE')
             depth -= it[0] == 'END' and depth > 0
         if not (isinstance(it, Line) and getattr(it, 'kb', False)) or depth or it.bar or it.right:
             out.append(it); continue
         k_ = it.size / SIZE
-        spans = kor_ends(it.cells, 0, lambda i: PASS_W - (it.indent if i == 0 else getattr(it, 'cind', 0.0)) * HAN * k_,
-                         it.size)
+        spans, _ = kor_lines(it.cells, 0, lambda i: PASS_W - (it.indent if i == 0 else getattr(it, 'cind', 0.0)) * HAN * k_,
+                             it.size)
         out += [kor_cut(it, s, e, i == 0, i == len(spans) - 1) for i, (s, e) in enumerate(spans)]
-    return out
+    at.append(len(out))
+    return out, [(lab, at[a] if a < len(items) else a, at[b + 1] - 1 if b < len(items) else b) for lab, a, b in brackets]
 
 
 def kor_split(it, items, k, q, stack, xl, xr):
     """AUTO_BREAK, 국어 question lines and frames (place()): this line's end from where place() will set it; the rest
     goes back into items at k as the next line, broken again when it comes up"""
     if it.bar or it.right or it.align != 'L' or (q is None and not stack):
-        return it                   # (a passage's own lines were broken in load_sets, but where [A] brackets count them)
+        return it                   # (a passage's own lines were broken in load_sets)
     k_ = it.size / SIZE
     txt = ''.join(ch for ch, *_ in it.cells)
     lo, x0, ind = 0, xl, it.indent
@@ -2429,12 +2458,12 @@ def kor_split(it, items, k, q, stack, xl, xr):
             x0 = xl + TEXT_X + 15.78
         else:
             x0 = xl + TEXT_X + (HAN if q.get('choice') else 0)
-    spans = kor_ends(it.cells, lo, lambda i: xr - x0 - ind * HAN * k_, it.size)
+    spans, bs = kor_lines(it.cells, lo, lambda i: xr - x0 - ind * HAN * k_, it.size, getattr(it, 'kbs', None))
     if len(spans) < 2:
         return it
     head = kor_cut(it, 0, spans[0][1], True, False)
     tail = kor_cut(it, spans[1][0], len(it.cells), False, it.last)
-    tail.kb = True
+    tail.kb, tail.kbs = True, bs          # (the rest of the paragraph keeps the allowance its first line was set at)
     items.insert(k, tail)
     return head
 

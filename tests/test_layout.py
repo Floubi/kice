@@ -82,6 +82,17 @@ k7 = probe("import os, tempfile\ns = '가나 다라마바 사아'\nc = " + cs + 
 check('국어 break: pull, push, mid, a/b indent, one-line paragraphs only',
       k7 == [7, 2, 5, 7, [[True, 2.0], [False, None], [False, None]]], str(k7))
 
+# 8. 국어 AUTO_BREAK in a passage with an [A] bracket: the range over source paragraph 2 covers every line made from it
+k8 = probe("import os, tempfile\nw, v = ' '.join(['가나다라'] * 40), ' '.join(['마바사아'] * 40)\n"
+           "f = tempfile.NamedTemporaryFile('w', suffix='.lines.txt', delete=False, encoding='utf-8')\n"
+           "f.write('PASSAGE:\\n0|' + w + '¶\\n0|' + v + '¶\\n0|끝.¶\\nQUESTION:\\nBRACKETS:\\n[A]: 2-2\\n'); f.close()\n"
+           "d = T.parse(f.name); os.unlink(f.name)\n"
+           "out, br = T.kor_break_passage(d['PASSAGE'], d['BRACKETS'])\n"
+           "n = [sum(1 for x in out if x.src == d['PASSAGE'][i].src) for i in range(3)]\n"
+           "print(json.dumps([len(out), n, br]))", STYLE='kice-kor', AUTO_BREAK='2')
+check('국어 break: [A] bracket renumbered', isinstance(k8, list) and k8[1][0] >= 2 and k8[1][1] >= 2 and
+      k8[0] == sum(k8[1]) and k8[2] == [['[A]', k8[1][0], k8[1][0] + k8[1][1] - 1]], str(k8))
+
 for x in fails:
     print('FAIL', x)
 print(f'{len(done) - len(fails)} of {len(done)} passed' if fails else 'all passed')
