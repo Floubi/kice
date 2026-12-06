@@ -1,5 +1,6 @@
 r"""Check a generated math question (TR line file, one line per paragraph) against KICE's writing format before
-typesetting. Exit 1 if any ERROR. usage: python -m kice.check.gencheck file.lines.txt|dir [...]
+typesetting. Exit 1 if any ERROR. usage: python -m kice.check.gencheck file.lines.txt|dir [...] [--no-phrase]
+Also prints SUGGEST lines from kice.check.phrase (wording against KICE usage); they never count as errors.
 
 What KICE does (17 papers, their line files and PDFs) and what we check:
 - every '$' closes on its line; every command is one our formula engine draws (eqtype.unknown_commands)
@@ -18,6 +19,7 @@ E01 오른쪽/다음 그림. Optional answer: a line 'ANSWER: <value>' after 'DI
 ERROR A08 if a short answer is not 1..999. --sn: a 수능 paper (positive choices may run descending); --kice infers it from the path."""
 import os, re, sys
 from kice.eq import eqtype
+from kice.check import phrase
 
 from kice.values.page import COL_W, DISP_MAX_STEM, DISP_MAX_BOX, DISP_STEM, DISP_BOX   # pt, values table
 SIZE = 11.04
@@ -337,11 +339,16 @@ def main():
         files += sorted(os.path.join(a, f) for f in os.listdir(a) if f.endswith('.txt')) if os.path.isdir(a) else [a]
     nerr = 0
     kice = '--kice' in sys.argv
+    nsug = 0
     for f in files:
         for lvl, ln, msg in check(f, kice, '--sn' in sys.argv or (kice and '수능' in f)):
             print('%s %s:%d %s' % (lvl, os.path.basename(f), ln, msg))
             nerr += lvl == 'ERROR'
-    print('files %d, errors %d' % (len(files), nerr))
+        # wording suggestions from KICE usage (kice.check.phrase): advice only, never an error
+        for ln, msg in ([] if '--no-phrase' in sys.argv else phrase.check_file(f)):
+            print('SUGGEST %s:%d %s' % (os.path.basename(f), ln, msg))
+            nsug += 1
+    print('files %d, errors %d, suggestions %d' % (len(files), nerr, nsug))
     sys.exit(1 if nerr else 0)
 
 
