@@ -261,7 +261,20 @@ WIDE_BIN = (0xE048, 0xE046, 0xD7)          # + - ×
 EXAM_YEAR_N = int(config.get('EXAM_YEAR', '2027') or 2027)
 # KICE blank boxes by paper (side padding, top above baseline, bottom below; em): medians of 3~8 boxes each
 _BOXED = _VE.BOXED
-BOXED_GEOM = _V.by_paper(_BOXED, EXAM_YEAR_N, config.get('EXAM_NO', '').replace('월', ''))
+BOXED_GEOM = _V.by_paper(_BOXED, EXAM_YEAR_N, (config.get('EXAM_NO') or config.get('EXAM_SESSION') or '').replace('월', ''))
+
+
+def set_paper(year, no=''):
+    """re-read the year rules above for another paper (the module reads EXAM_YEAR once at import); the formula audit
+    lays out each KICE formula with its own paper's rules, as typesetting that paper does. EQ_OPS still overrides."""
+    global _YR, OVER_WIDE_BEFORE, OVER_OPEN_VAR, OPS_WIDE, EXAM_YEAR_N, BOXED_GEOM
+    _YR = EXAM_YEAR_N = int(year)
+    OVER_WIDE_BEFORE = _V.by_paper(_VE.OVER_WIDE_BEFORE, _YR) and config.get('EQ_OPS') != 'narrow'
+    OVER_OPEN_VAR = _V.by_paper(_VE.OVER_OPEN_VAR, _YR)
+    OPS_WIDE = config.get('EQ_OPS') != 'narrow' if config.get('EQ_OPS') else _V.by_paper(_VE.OPS_WIDE, _YR)
+    BOXED_GEOM = _V.by_paper(_BOXED, _YR, str(no).replace('월', ''))
+
+
 _NOBLANK = [False]           # inside \boxed the label is not padded again as an unboxed blank
 
 
