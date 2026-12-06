@@ -107,9 +107,9 @@ items on KICE's page and column less often than one with KICE's breaks (2022 to 
 
 English lines are broken the same way, by a rule measured on 2022 to 2025: no hyphenation, words at their natural
 width, and the answer choices set five, 3+2, 2+2+1 or one to a row by the widest choice. On the 2026 and 2027
-papers kice ends 53.9% of lines where KICE does, and 86.7% when each line starts where KICE's did; KICE's
-editors tighten single passage lines by hand to pull a word back, and one early miss carries through the
-paragraph. The choice arrangement matches in 180 of 181 questions.
+papers kice ends 60.2% of lines where KICE does, and 89.1% when each line starts where KICE's did. KICE's
+editors tighten single lines by hand to pull a long word back; kice does the same when the word overflows by
+less than a measured amount for its length, but one early miss still carries through the paragraph. The choice arrangement matches in 180 of 181 questions.
 
 ## Commands
 
