@@ -6,7 +6,8 @@ usage: STYLE=kice-eng python -m kice.layout.eng TRDIR OUT.pdf
   names (source placement). SRC_PAGES=0: rules only (pages from KICE's fixed question plan, columns by fit).
   REPORT=file.json: where each question number and set header was set (kice measure eng reads it).
 
-The line breaks are KICE's own (one TR line = one printed line). What the layout decides is vertical: the space
+The line breaks are KICE's own (one TR line = one printed line); AUTO_BREAK=2 makes them by rule instead
+(kice.layout.engbreak). What the layout decides is vertical: the space
 between rows by their kinds (values/eng.py, measured on KICE 2022~2025), the column's English line pitch (KICE's
 default for the question, squeezed in 1/30 steps when a column overflows) and the space between questions, which
 KICE makes equal down a column so that its last line sits on the foot."""
@@ -438,7 +439,9 @@ class Eng:
         korean = any(HANGUL.match(ch) for ch, s in cs if s is not None)
         left = x0 + V.TEXT_X
         right = x1
-        if inbox:
+        if r.get('frame'):
+            left, right = x0 + V.FRAME_X[0], x0 + V.FRAME_X[1]
+        elif inbox:
             left += V.BOX_IN
             right -= V.BOX_IN_R
         if k == 'notice':

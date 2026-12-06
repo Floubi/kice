@@ -4,6 +4,7 @@ A row is one thing the layout stacks in a column: a text line (its kind decides 
 picture, a frame's top or bottom, a table row. Every row knows its set and question, and the source column it was
 printed in (the question's PAGE/COL, moved on by each <<COLBREAK>>)."""
 import os, re, glob
+from kice import config
 
 CHOICE = re.compile(r'^[①②③④⑤]')
 PLAIN = re.compile(r'\*\*|~~|~\*|!!|@@|\^\^|__|\[\[|\]\]')
@@ -71,6 +72,12 @@ def read(path):
 def rows_of(lines, ctx, q, src):
     """raw TR lines of a passage ('P') or question ('Q') -> rows. src = [page, col] (moved on by COLBREAK)"""
     out, depth, intable, first = [], 0, False, True
+    # AUTO_BREAK=2: the lines are broken again by rule (kice.layout.engbreak). The passages of the [41~42] and
+    # [43~45] sets are printed in a frame that the line files do not mark (KICE's lines end at 308.9, as in a box)
+    frame = config.get('AUTO_BREAK', '0') == '2' and ctx == 'P' and q >= 41
+    if config.get('AUTO_BREAK', '0') == '2':
+        from kice.layout import engbreak
+        lines = engbreak.rebreak(lines, ctx, q, frame)
     for ln in lines:
         if ln == '<<COLBREAK>>':
             src[1] += 1
@@ -116,6 +123,8 @@ def rows_of(lines, ctx, q, src):
         if ctx == 'Q' and first:
             k = 'num'
         r = dict(kind=k, q=q, src=tuple(src), raw=ln, text=t.rstrip('¶'), ind=ind, end=end, inbox=depth > 0)
+        if frame:
+            r['frame'] = True
         first = False
         out.append(r)
     # the question's stem: the number line and the Korean lines of its paragraph (a line file may not end the

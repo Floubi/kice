@@ -14,7 +14,7 @@ VARS = {
     'EXAM_YEAR': ('typeset', '학년도; picks the year rules in typeset/eqtype (default 2027)'),
     'EXAM_SESSION': ('typeset', '6월 | 9월 | 수능 | 예시 (the 2028 예시문항 file furniture, provisional)'),
     'EXAM_NO': ('typeset', 'series number shown in the header line; also picks boxed-blank geometry'),
-    'AUTO_BREAK': ('typeset', '0 = keep the line breaks in the file, 1 = re-break, 2 = break each paragraph automatically (for your own questions; 국어: a paragraph on one source line, "a/b|" giving the next lines\' indent b)'),
+    'AUTO_BREAK': ('typeset', '0 = keep the line breaks in the file, 1 = re-break, 2 = break each paragraph automatically (for your own questions; 국어: a paragraph on one source line, "a/b|" giving the next lines\' indent b; 영어: each paragraph up to its ¶, and the choices set in rows)'),
     'KOR_BRK_S': ('typeset', '국어 AUTO_BREAK: pt a line may run over per word space (default 0, the measured best)'),
     'KOR_SQ_S': ('typeset', '국어 AUTO_BREAK: per-space allowance (pt) for a paragraph squeezed to save a line (default 0 = off; 0.25 measured)'),
     'KOR_SQ_F': ('typeset', '국어 AUTO_BREAK: a paragraph is squeezed when its last line fills less than this share of its room (default 0.2)'),

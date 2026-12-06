@@ -12,6 +12,7 @@ BOX_X = (11.1, 317.6)              # a passage frame's left and right edges
 BOX_IN, BOX_IN_R = 8.56, 8.6       # text inset in a frame, left (from TEXT_X + box) and right
 BOX_PAD_TOP, BOX_PAD_BOT = 15.46, 7.38   # frame top above its first baseline, bottom below its last one
 BOX_RULE = 0.36
+FRAME_X = (8.5, 308.9)             # the [41~42] and [43~45] passages (framed, no <<BOX>> in the files): text left and right
 NOTICE_X = (0.0, 317.45)           # the listening notice frames span the column
 NOTICE_TEXT = 7.08                 # notice text starts this far in from the frame (ind adds IND units)
 NOTICE_PAD_TOP, NOTICE_PAD_BOT = 18.74, 8.92
@@ -30,6 +31,22 @@ HAN_ADV = 10.56                     # Hangul advance at SIZE['ko'] (신명 중�
 SPACE_KO = 5.28
 SPACE_EN = 3.045                    # Times space 0.25 em at 12.18
 SPACE_FOOT = 2.76
+
+# line breaking (AUTO_BREAK=2, kice.layout.engbreak)
+BRK_EN_ALLOW = 0.75                 # an English line may hold words this much (pt) over its room
+BRK_KO_SHRINK = 2.3                 # a Korean line: each word space may shrink this much (pt) to hold a word
+BRK_SPACE_EN = 3.03                 # an English word space at its natural width (last lines of paragraphs)
+BRK_TRACK = -0.01                   # KICE's letter tracking on an unsqueezed line, per glyph but the word's last
+BRK_CHAR = {'r －': 3.117, 'lr [': -0.276, 'lr 3': -0.81, 'lb e': -0.151, 'lb o': -0.33, 'lb t': -0.406,
+            'lb r': -0.361, 'r ―': 2.756, 'lr …': -1.26, 'lr ～': 4.77, 'lb a': -0.69, 'lb n': -0.569, 'lb d': -0.414,
+            'r ④': 2.967, 'li f': 0.806}    # 'font char': the advance KICE gives it over ours (the word's last glyph not)
+BRK_PAIR = {'lr 30': 0.78, 'lr 35': 0.78, 'lr mu': -0.104, 'lr my': -0.104, 'lr mb': -0.104, 'lr mp': -0.104,
+            'lr mo': -0.104, 'lr ml': -0.104, 'lr rr': 0.574, 'lr ry': 0.574, 'lr rt': 0.574, 'lr rm': 0.564,
+            'lr rn': 0.574, 'lr fi': 0.574, 'lr ft': 0.574, 'lr fl': 0.574, 'lr s―': 2.46, 'r ―t': 0.18,
+            'lr s?': -0.11, 'lr …c': 1.44}  # 'font ab': KICE's space between a and b over ours and the kern pair
+CHOICE_ROWS = (26.4, 76.0, 141.0)   # widest choice (natural, pt) up to: five in a row / 3+2 / 2+2+1; wider: one a line
+CHOICE_ROWS_MIN = {31: 2}           # question 31's words go no more than two to a row (13 of 13 rowed blocks 2+2+1)
+CHOICE_WRAP = 405.0                 # a choice runs over two lines only past this natural width (KICE squeezes up to 404.3)
 
 # vertical rhythm
 PITCH = 17.25          # KICE's English line pitch; columns are squeezed in steps of PITCH / 30
@@ -63,12 +80,13 @@ PAGE_OF_Q = {**{q: 0 for q in range(1, 13)}, **{q: 1 for q in range(13, 21)}, **
              **{q: 3 for q in range(25, 29)}, **{q: 4 for q in range(29, 33)}, **{q: 5 for q in range(33, 37)},
              **{q: 6 for q in range(37, 41)}, **{q: 7 for q in range(41, 46)}}
 
-KEYS = ['COLS', 'TEXT_X', 'IND', 'NUM_TEXT', 'HDR2_X', 'BOX_X', 'BOX_IN', 'BOX_IN_R', 'BOX_PAD_TOP', 'BOX_PAD_BOT',
+KEYS = ['COLS', 'TEXT_X', 'IND', 'NUM_TEXT', 'HDR2_X', 'FRAME_X', 'BOX_X', 'BOX_IN', 'BOX_IN_R', 'BOX_PAD_TOP', 'BOX_PAD_BOT',
         'BOX_RULE', 'NOTICE_X', 'NOTICE_TEXT', 'NOTICE_PAD_TOP', 'NOTICE_PAD_BOT', 'CHOICE_STOPS',
         'CHOICE_STOPS_AFTER3', 'CHOICE_GAP', 'UNDER_DY', 'UNDER_W', 'BLANK_DY', 'TAB', 'ROW_LINE', 'ROW_TOP',
         'ROW_BOT', 'SIZE', 'HAN_ADV', 'SPACE_KO', 'SPACE_EN', 'SPACE_FOOT', 'PITCH', 'P_DEFAULT', 'G_MIN',
         'STEP_MAX', 'STEP_RULES', 'TABLE_RULE', 'TABLE_FILL', 'SAME', 'GAP', 'GAP_DEFAULT', 'VIA', 'FLEX_EXTRA', 'TOP', 'TOP1', 'FOOT',
-        'FOOT_LAST', 'TAIL', 'PAGE_OF_Q']
+        'FOOT_LAST', 'TAIL', 'PAGE_OF_Q', 'BRK_EN_ALLOW', 'BRK_KO_SHRINK', 'BRK_SPACE_EN', 'BRK_TRACK', 'BRK_CHAR',
+        'BRK_PAIR', 'CHOICE_ROWS', 'CHOICE_ROWS_MIN', 'CHOICE_WRAP']
 P12 = ['2022~2025 (12 papers, 6월 9월 수능)']
 TR = 'eng2tr traces (positions of every line of the line files)'
 PROV = {
@@ -119,5 +137,15 @@ PROV = {
     'FOOT': dict(papers=P12, n='133 columns ending on a choice', rule='median', script='learn.py'),
     'FOOT_LAST': dict(papers=P12, n='12 page-8 right columns', rule='median', script='learn.py'),
     'TAIL': dict(papers=P12, n='columns ending on a footnote 21, English 14, notice 12', rule='FOOT - median', script='learn.py'),
+    'FRAME_X': dict(papers=P12, n='set passage lines starting 8.5 (543) / 8.4 (403) from the column; justified ends 308.9', rule='mode', script='ebreak-20261206/work/ana2.py, ana3.py'),
+    'BRK_EN_ALLOW': dict(papers=P12, n='passage and frame paragraphs: free-run lines 1734 (0 pt) -> 1791 of 3447; check 2026~2027 717 -> 735 of 1440', rule='grid 0~2.5, best on both halves', script='ebreak-20261206/work/grid1.py'),
+    'BRK_KO_SHRINK': dict(papers=P12, n='Korean stem and listening lines on KICE widths: 927 of 1003 breaks', rule='best per-space allowance', script='ebreak-20261206/work/koana.py'),
+    'BRK_SPACE_EN': dict(papers=P12, n='spaces in paragraphs\' last lines 3.02~3.03', rule='median', script='ebreak-20261206/work/ana1.py'),
+    'BRK_TRACK': dict(papers=P12, n='glyph residuals on unsqueezed lines', rule='median', script='ebreak-20261206/work/charres.py'),
+    'BRK_CHAR': dict(papers=P12, n='15 characters (Hangul out) whose residual stands out', rule='median residual', script='ebreak-20261206/work/learnkern.py'),
+    'BRK_PAIR': dict(papers=P12, n='20 pairs; word widths then median error 0.004 pt (p5 -0.076, p95 0.47)', rule='median residual', script='ebreak-20261206/work/learnkern.py, wcmp.py'),
+    'CHOICE_ROWS': dict(papers=P12, n='438 choice blocks: 422 right (check 2026~2027: 176 of 181); plateau 76~82 / 141~153', rule='best thresholds on engbreak.natural', script='ebreak-20261206/work/chfit.py, chfit2.py'),
+    'CHOICE_ROWS_MIN': dict(papers=P12, n='question 31: 2+2+1 in 8, one a line in 4 (check 5 of 5 2+2+1); with it 428 of 438, check 180 of 181', rule='every paper', script='ebreak-20261206/work/chfit2.py'),
+    'CHOICE_WRAP': dict(papers=P12, n='no choice of a choice block wraps; widest on one line 345.7 (English) / 404.3 (Korean)', rule='bound', script='ebreak-20261206/work/chfit.py'),
     'PAGE_OF_Q': dict(papers=P12, n='45 of 45 questions on the same page in every paper', rule='every paper', script='survey.py'),
 }
