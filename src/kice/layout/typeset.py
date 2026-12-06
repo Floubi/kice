@@ -119,6 +119,7 @@ TITLE_SHIFT = 70.92        # first page: head rule 218.34 instead of 147.42, col
 from kice.layout import styles
 SERIES_LINE = config.get('SERIES_LINE') or styles.PROFILE['series_line'].format(year=styles.YEAR, no=styles.NO)   # profile per STYLE (styles.py)
 COL_HDR, COL_NUM, COL_TXT = 167.4, 168.7, 167.4   # first baseline in a column: set header / question number / passage text
+FRAME_FOOT = 1066.5                                # lowest bottom rule of a 국어 question frame (KICE 1066.4)
 LAST_BASE = 1064.3                                 # lowest baseline a column takes
 HDR_RULE, RULE_TXT, TXT_RULE, RULE_NUM = 16.74, 19.58, 9.74, 28.28   # header > top rule > first line ... last line > bottom rule > number
 NUM_STEM, NUM_CHOICE, STEM_CHOICE = 19.50, 25.56, 24.36         # number line > stem continuation / first choice; stem continuation > first choice
@@ -133,6 +134,7 @@ PITCH0 = PITCH
 # rest keeps KICE's pitch)
 PAGE_PITCH = {int(a): float(b) for a, b in (kv.split(':') for kv in config.get('PAGE_PITCH', '').split(',') if kv)}
 PAGE_PITCH0 = dict(PAGE_PITCH)          # build() starts from these every time (it tightens PAGE_PITCH, next_col sets PITCH)
+COL_PITCH = {}                          # SRC_PAGES: (page, column) -> scale; KICE squeezes single columns (work2/pitchcmp.py)
 TRK = -0.0554                                 # KICE tracking: every glyph gives up this share of its own advance
 TRACK = SX * TRK                              # the same for a 1em glyph, in em
 SPACE = 0.4                                   # word space glyph, in em (before SX)
@@ -326,6 +328,17 @@ KW['「'] = KW['」'] = 0.5         # KICE sets book-title brackets half-width
 
 
 MATH = styles.PROFILE['subject'] == '수학영역'
+# 국어: KICE's pages are set by hand -- which set and question go on which page is the editors' choice, not a fill rule
+# (15 papers 2022~2026, 281 column breaks before a question: 8 left room for it; 14 of 120 set headers moved on with
+# 357~466pt of room, while others start mid-column with 234~419). The line files say where the source put each question
+# ('PAGE:'/'COL:') and set header ('HPAGE:'/'HCOL:'), and where a passage or question runs on into the next column
+# (<<COLBREAK>>); SRC_PAGES (default on, 국어 only) starts them in those columns, as the source's line breaks are kept,
+# and a page whose content runs past them is squeezed the way KICE squeezes (SQ_STEP below). SRC_PAGES=0: fill rules only.
+SRC_PAGES = not MATH and config.get('SRC_PAGES', '1') != '0'
+# KICE squeezes a crowded column by lowering its line spacing in steps: line pitch per column over its longest run of
+# plain lines (15 papers 2022~2026, 532 columns): 18.38 in 462 (+-0.01; 18.37 37), then 18.26~18.30 (8), 18.14 (4),
+# 18.06 (4), 17.94 (1), 17.82 (5), 17.70 (2), 17.58 (2), 17.46 (1), 17.26 (3): about 0.12 a step, at most 10 steps
+SQ_STEP, SQ_MAX = 0.12, 10
 # KICE math, gap from a formula's last glyph (ink box = advance box) to the next text glyph, by that glyph (17 papers,
 # 4,144 formula -> particle / comma / period / '(' pairs without a space; codes met >= 19
 # times; others 1.68). Same table before a particle and before punctuation (e.g. ')' 1.41, x 1.37, digits 1.68).
@@ -1059,16 +1072,16 @@ def parse(path):
     body = open(path, encoding='utf-8').read().split('DIFFS:')[0]
     # KICE prints the full-width wave dash, unspaced, between ranges: (가)～(다), ㉠～㉤, 70～85 %
     body = re.sub(r'(?<=[)\]\d㉠-㉻ⓐ-ⓩ①-⑳가-힣])[ \t]*[~∼][ \t]*(?=[(\[\d㉠-㉻ⓐ-ⓩ①-⑳가-힣])', '～', body)
-    caps, prev = None, ''
+    caps, prev, bsz, blank = None, '', [], None
     if styles.PROFILE['subject'] == '수학영역':
         # the capitals' roles the whole question's words give (math_caps): '점을 $R$ 라 하자 ... $R$'
         caps = math_caps([r_.split('|', 1)[1] for r_ in curly(body).split('\n') if re.match(r'\s*[\d.RC]*\|', r_)])
     where = lambda: f'{path}:{lno}'
     for lno, raw in enumerate(curly(body).split('\n'), 1):
-        m = re.match(r'(PAGE|HEADER|TOPCUT|BOTTOMCUT|PASSAGE|QUESTION|BRACKETS|DIFFS):\s*(.*)$', raw)
+        m = re.match(r'(PAGE|HPAGE|COL|HCOL|HEADER|TOPCUT|BOTTOMCUT|PASSAGE|QUESTION|BRACKETS|DIFFS):\s*(.*)$', raw)
         if m:
             sec = m.group(1)
-            if sec in ('PAGE', 'HEADER', 'TOPCUT', 'BOTTOMCUT'):
+            if sec in ('PAGE', 'HPAGE', 'COL', 'HCOL', 'HEADER', 'TOPCUT', 'BOTTOMCUT'):
                 d[sec] = m.group(2).strip().split('  (')[0]
             continue
         if sec is None and raw.strip():
@@ -1078,13 +1091,28 @@ def parse(path):
             # markers: '<< END >>' as '<<END>>'; an unknown one is an error (it used to fall through and crash below)
             m = re.fullmatch(r'<<\s*(BOX|END|SAY|IMG|SAME|TABLE|RTABLE|COLBREAK|FIG)(?![A-Za-z])\s*(.*?)\s*>>', raw.strip())
             if m:
+                ps = re.fullmatch(r'(.*?)\s*\bp=([\d.]+) s=([\d.]+)', m.group(2)) if m.group(1) == 'BOX' else None
+                sd = re.fullmatch(r'(.*?)\s*\bside=([\d.]+)', m.group(2)) if m.group(1) == 'BOX' else None
+                if m.group(1) in ('BOX', 'TABLE', 'RTABLE', 'SAY'):
+                    # a small-type frame (국어, ' p=… s=…'): its own line pitch, and type size (PDF size / SX)
+                    bsz.append((float(ps.group(2)), float(ps.group(3)) / SX) if ps else None)
+                elif m.group(1) == 'END' and bsz:
+                    bsz.pop()
+                if ps:
+                    d[sec].append(('BOX', ps.group(1), *bsz[-1]))
+                    continue
+                if sd:
+                    # a label frame beside the frame (국어, ' side=29.0': its width): ('BOX', label, -, -, width)
+                    d[sec].append(('BOX', sd.group(1), None, None, float(sd.group(2))))
+                    continue
                 d[sec].append(('IMG', 'FIG:' + m.group(2)) if m.group(1) == 'FIG' else (m.group(1), m.group(2)))
                 continue
             if raw.strip().startswith('<<'):
                 raise TypesetError(f'{where()}: unknown marker {raw.strip()[:40]!r} (known: BOX, END, SAY, IMG, FIG, SAME, '
                                    'TABLE, RTABLE, COLBREAK)')
-            if raw.strip() == '~':
+            if re.fullmatch(r'~(\s+-?[\d.]+)?', raw.strip()):
                 d[sec].append(None)
+                blank = float(raw.strip()[1:]) if raw.strip()[1:].strip() else None    # '~ 12.0': its size (kor2tr)
                 continue
             if '|' not in raw:
                 raise TypesetError(f"{where()}: a line must start with its indent and '|' ('0|...'): {raw.strip()[:40]!r}")
@@ -1099,6 +1127,9 @@ def parse(path):
             plain = ''.join(c for c, *_ in ln.cells)
             if sec == 'PASSAGE' and re.fullmatch(r'\([가-라]\)', plain):
                 ln.cells = [(c, True, u, x) for c, _, u, x in ln.cells]      # (가) labels are set bold
+            if bsz and bsz[-1]:
+                ln.size = bsz[-1][1]
+            ln.pre_blank, blank = blank, None
             if sec == 'PASSAGE' and plain.startswith('*'):
                 ln.size = 10.0                                               # footnotes
             ln.sp_after = BREAKS.get(os.path.basename(path), {}).get(f'{sec}:{len(d[sec])}', True)
@@ -1194,8 +1225,8 @@ def reflow(items, width=None, level=0):
             par.append(items[i + len(par)])
         i += len(par)
         worst = min(squeeze(l, width - l.indent * HAN)[0] for l in par[:-1] or par if not l.last) if len(par) > 1 else 0
-        if len(par) < 2 or worst >= REFLOW:
-            out += par; continue
+        if len(par) < 2 or worst >= REFLOW or any('·····' in l.src for l in par):
+            out += par; continue        # (leader dots run to the edge by hand: KICE 2024_수능 화작 36, a mark after them)
         cells = []
         for l in par:
             cells += l.cells
@@ -1265,6 +1296,14 @@ def load_sets():
         s = sets.setdefault(rng, {'HEADER': 'NONE', 'PASSAGE': [], 'BRACKETS': [], 'QS': {}, 'FILE': d['FILE']})
         if d.get('HEADER', 'NONE') != 'NONE':
             s['HEADER'] = d['HEADER']
+        # the source's places ('PAGE: 3/20' + 'COL: 1' = where the question number is, 'HPAGE:' + 'HCOL:' = where the set
+        # header is) as (page within this section from 1, column); SRC_PAGES keeps them
+        src = lambda pk, ck: (int(re.match(r'\s*(\d+)', d[pk]).group(1)) - PAGE0 + 1, int(d.get(ck, '0') or 0)) \
+            if re.match(r'\s*\d', d.get(pk, '')) else None
+        if src('PAGE', 'COL'):
+            s.setdefault('QPAGE', {}).setdefault(n, src('PAGE', 'COL'))
+        if src('HPAGE', 'HCOL') and d.get('HEADER', 'NONE') != 'NONE':
+            s['HPAGE'] = src('HPAGE', 'HCOL')
         if d['PASSAGE']:
             if s['PASSAGE']:
                 stitch(s, d)
@@ -1384,7 +1423,7 @@ def redrawn(arg):
         return None
 
 
-TS, TR = 9.0, 13.6       # table type size and row height (KICE data tables in <보기>: about 9pt on 13~14)
+TS, TR_ = 9.0, 13.6       # table type size and row height (KICE data tables in <보기>: about 9pt on 13~14)
 
 
 def table(cv, rows, xl, xr, c, off):
@@ -1400,6 +1439,12 @@ def table(cv, rows, xl, xr, c, off):
     scale = (xr - xl) / sum(nat)
     ws = [w * scale for w in nat]
     top = c - off + 7.5
+    TR = TR_
+    if styles.PROFILE['subject'] != '수학영역':
+        # KICE 국어 grid tables (work2/tabgeo.py, 15 papers): rows 17.8 apart (67 rows, p10~p90 16.6~19.9),
+        # previous baseline -> first row 22.6 (23 tables)
+        TR = 17.8
+        top = c - off + 22.6 - 0.72 * TR
     xs = [xl]
     for w in ws:
         xs.append(xs[-1] + w)
@@ -1421,6 +1466,74 @@ def table(cv, rows, xl, xr, c, off):
         cv.rep_kind = 'line'
     cv.note_bot(bot)
     return bot + 14.0 - PITCH + off          # next baseline 14 below the bottom rule
+
+
+# KICE 국어 grids with their source geometry (kor2tr '<<TABLE xs=… s=…>>', work2/tabsurvey.py, 47 tables in 15 papers):
+# per cell type size (PDF glyph size): a one-line row's height and its baseline under the row's top rule; the pitch of
+# a cell's lines, and for a row of n > 1 lines its height pad + (n - 1) pitch and first baseline under the top rule
+KGRID = ((10.2, 17.3, 12.3, 13.6, 16.8, 12.1), (10.7, 17.8, 12.8, 14.6, 20.5, 13.6), (99.0, 19.95, 14.0, 18.38, 18.4, 13.2))
+KGRID_IN = 5.6          # a wrapped (left set) cell's text from its left rule
+KGRID_MARK = 4.0        # a row's choice mark ('①', left of the grid at the text edge): baseline this far under the row's middle
+
+
+def kor_grid(cv, rows, spec, xl, c, off):
+    """국어 grid with the source's rules (xs: from the column's left edge; '/' between rows' own lists where cells are
+    merged), cell type size s (PDF), cells' own line breaks ('⏎') and choice marks before a tab. Returns the cursor."""
+    m = re.search(r'xs=([\d.,/g]+)', spec)
+    # 'g' before an x: the cell from it is open, the space between two grids set side by side (no rules)
+    groups = [[float(v.lstrip('g')) for v in g.split(',')] for g in m.group(1).split('/')]
+    opens = [{j for j, v in enumerate(g.split(',')) if v.startswith('g')} for g in m.group(1).split('/')]
+    s_ = float((re.search(r'\bs=([\d.]+)', spec) or [0, '10.4'])[1])
+    size = s_ / SX
+    h1, b1, pt, pad, tm = next(v[1:] for v in KGRID if s_ < v[0])
+    cx = COLS[0][0] if xl < PW / 2 else COLS[1][0]
+    grid = []
+    for i, (mark, body) in enumerate(rows):
+        xs = [cx + v for v in groups[min(i, len(groups) - 1)]]
+        cells = [[t.strip() for t in x.split('⏎')] for x in body.split('‖')]
+        cells += [['']] * (len(xs) - 1 - len(cells))
+        n = max(len(x) for x in cells)
+        grid.append((mark, xs, cells, n, h1 if n == 1 else pad + (n - 1) * pt, opens[min(i, len(opens) - 1)]))
+    top = c - off + 22.6 - b1
+    y = top
+    for i, (mark, xs, cells, n, h, op) in enumerate(grid):
+        if not cv.dry:
+            runs_ = []                  # ruled stretches: open cells split the grid
+            for j in range(len(xs) - 1):
+                if j in op:
+                    continue
+                if runs_ and runs_[-1][1] == xs[j]:
+                    runs_[-1][1] = xs[j + 1]
+                else:
+                    runs_.append([xs[j], xs[j + 1]])
+            sh = cv.page.new_shape()
+            if i == 0:
+                for a, b in runs_:
+                    sh.draw_rect(fitz.Rect(a, y, b, y + h))
+                sh.finish(width=0, fill=(0.9, 0.9, 0.9), color=None); sh.commit()
+                sh = cv.page.new_shape()
+            for a, b in runs_:
+                sh.draw_line((a, y), (b, y))
+                if i == len(grid) - 1:
+                    sh.draw_line((a, y + h), (b, y + h))
+            for x in xs:                # an open cell's sides are its neighbours' outer rules
+                sh.draw_line((x, y), (x, y + h))
+            sh.finish(width=0.36); sh.commit()
+            cv.rep_kind = 'cell'
+            for j, ls in enumerate(cells[:len(xs) - 1]):
+                k_ = len(ls)
+                b0 = y + b1 if n == 1 else y + h / 2 - (k_ - 1) * pt / 2 + (tm - pad / 2)   # lines centred in the row
+                for li, t in enumerate(ls):
+                    if k_ == 1:
+                        cv.draw_line(Line(0, t, True, 'C', size), xs[j], xs[j + 1], b0)
+                    else:
+                        cv.draw_line(Line(0, t, li == k_ - 1, 'L', size), xs[j] + KGRID_IN, xs[j + 1] - KGRID_IN, b0 + li * pt)
+            if mark:
+                cv.draw_line(Line(0, mark, True, 'L'), xl, xs[0], y + h / 2 + KGRID_MARK)
+            cv.rep_kind = 'line'
+        y += h
+    cv.note_bot(y)
+    return y + 14.0 - PITCH + off          # next baseline 14 below the bottom rule
 
 
 def table_widths(needs, W, first_rule=True):
@@ -1980,26 +2093,126 @@ def auto_split(cv, it, items, k, q, stack, xl, xr):
     return head
 
 
-def place(cv, items, xl, xr, c, off, q=None, ys=None):
+# KICE 국어 question placement (2022~2026, 15 papers, on KICE's own geometry, work2/qfit.py, qsplit.py):
+# a question stays in the column iff it fits whole, with 2pt to spare that KICE takes back by a tighter line pitch
+# (820 of 834 = 98.3%; 0.5pt: 97.6%); one that does not fit is never split in the common part (0 of 159) and is
+# split in an elective iff the room left is 211pt or more (6 of 6 splits at 252~575, 102 of 102 moves at <= 171;
+# leave-one-paper-out 106 of 108)
+Q_TOL, SPLIT_ROOM, HDR_ROOM = 2.0, 211.0, 280.0
+# KICE 국어 question <보기> frames come in two spacings (line before -> first line / last line -> next): 43.0 / 35.4 in
+# every 수능 (5 of 5) and 4 of 10 mock papers, 46.3~47.3 / 34.0 in the other 6 mocks. PDF producer, creator, PDF version
+# and font set do not separate them (work2/boxmeta.py, results/boxmeta.json); by date they do: the mocks up to
+# 2024학년도 6월 (5 of 5) have the wider top, those from 2024학년도 9월 on 43.0 (4 of 5; 2026_9월 46.3): 14 of 15 papers
+# (work2/boxtop.py; the session alone: 11 of 15)
+KOR_MOCK_BOX = styles.PROFILE['subject'] != '수학영역' and EXAM_SESSION in ('6월', '9월') and \
+    (EXAM_YEAR, EXAM_SESSION) <= (2024, '6월')
+
+
+def split_at(q, fits):
+    """the last place a question's items can be split (after a paragraph end, a frame or a picture, outside frames)
+    with fits(q[:m]); None for none"""
+    best, depth = None, 0
+    for m in range(1, len(q)):
+        it = q[m - 1]
+        if isinstance(it, tuple):
+            depth += 1 if it[0] in ('BOX', 'SAY', 'TABLE', 'RTABLE') else -1 if it[0] == 'END' else 0
+        ok = depth == 0 and (isinstance(it, tuple) and it[0] in ('END', 'IMG') or isinstance(it, Line) and it.last)
+        if ok and q[m] is not None and fits(q[:m]):
+            best = m
+    return best
+
+
+def kor_kind(ln):
+    """국어 passage line kinds the spacing rules below tell apart"""
+    if not isinstance(ln, Line):
+        return None
+    plain = ''.join(c for c, *_ in ln.cells).strip()
+    if re.fullmatch(r'\([가-라]\)', plain):
+        return 'label'
+    if ln.align == 'C' and re.fullmatch(r'\[?[A-Z]\]?|[ⓐ-ⓩⒶ-Ⓩ]', plain):
+        return 'mark'                   # a blank's mark ([A], ⓐ)
+    if ln.align == 'C' and re.fullmatch(r'\(.*\)', plain):
+        return 'cut'                    # (중략), (후략)
+    if ln.align == 'R':
+        return 'source'
+    if ln.size == 10.0:
+        return 'note'
+    if ln.src.lstrip('*_').startswith('^^['):
+        return 'summary'
+    return 'text'
+
+
+def kor_gap(pk, k, top, insum):
+    """extra space before a 국어 passage line of kind k after one of kind pk (KICE 2022~2026, 15 papers, line pairs
+    in the same column; medians): (가)/(나) labels +18.0 (60 pairs; +16 after a footnote, 12 pairs), (중략) +6.6
+    before and after (43 pairs), source line -> footnote +5.0 (32 of 37), footnotes and plot-summary lines 15.4
+    apart (-3.0, 64 pairs), a summary paragraph +9.6 before (12), and after it +15.8 to 2023, +7.4 from 2024 (18)"""
+    if top or pk in (None, 'other'):
+        return 0.0
+    if k == 'label':
+        return 16.0 if pk == 'note' else 18.0
+    if k == 'cut' or pk == 'cut':
+        return 6.6
+    if pk == 'source' and k == 'note':
+        return 5.0
+    if pk == 'note' and k == 'note':
+        return -3.0
+    if insum:
+        return -3.0
+    if k == 'summary':
+        return 9.6
+    if pk == 'sumend':
+        return 15.8 if EXAM_YEAR <= 2023 else 7.4
+    return 0.0
+
+
+def place(*a, **k):
+    """_place, with the line pitch a small-type frame sets (국어 BOX p=) put back however it returns"""
+    global PITCH
+    p0 = PITCH
+    try:
+        return _place(*a, **k)
+    finally:
+        PITCH = p0
+
+
+def _place(cv, items, xl, xr, c, off, q=None, ys=None):
     """Set items top to bottom between xl and xr. c is the cursor: the next text baseline is
     c + PITCH - off. q holds question state (number, choice indents) or None inside a passage.
     Returns the new cursor. With cv.dry set nothing is drawn, which is how heights are measured.
     Gaps and sizes are KICE measurements."""
+    global PITCH
     stack = []                         # open boxes: (top y, xl, xr, title)
+    pst = []                           # small-type frames open: (stack depth, the pitch outside)
+    side_ = {}                         # frames with a label frame beside them: stack depth -> (x0, x1, label)
     rt = None                          # a table floated right (KICE 표준정규분포표): (its left x, its bottom y)
     last_end = xr                      # right end of the last stem line set (where a floated table may start)
     last_y = c - off
     items = list(items)                # math choice rows are split into extra lines below: never grow the caller's list
+    # 국어 passage spacing by line kinds (kor_gap); the state runs on across place() calls, untouched while measuring
+    KOR_P = not MATH and q is None and styles.PROFILE['subject'] != '수학영역'
+    kp, ktop, ksum = getattr(cv, 'kor', (None, True, False))
     k = 0                              # (measuring passes reuse it; a 3+2 row came out four times)
     while k < len(items):
         it = items[k]
         k += 1
+        if KOR_P and not stack:
+            kp = None if it is None else kp if isinstance(it, Line) else 'other'
+        if isinstance(it, tuple) and not cv.dry:
+            cv.after_blank = False
         if it is None:
             if stack:
                 c += PITCH * 0.54       # blank line inside a box: 28.3 baseline to baseline
             elif q is None:
-                c += PITCH              # blank line in a passage is one full line
+                c += PITCH              # blank line in a passage is one full line (or the size the next line carries)
+                if not cv.dry:
+                    cv.after_blank = True
         elif isinstance(it, Line):
+            if q is None and not stack and getattr(cv, 'after_blank', False):
+                if getattr(it, 'pre_blank', None) is not None:
+                    c += it.pre_blank * PITCH / PITCH0 - PITCH     # kor2tr '~ 12.0': the blank's size at the full pitch
+                if not cv.dry:
+                    cv.after_blank = False
             if q is not None and not stack and MATH and not getattr(it, 'tabs', None):
                 # five choices written one per line ('① ..' / '② ..' / ...): one row as KICE sets them when they fit
                 # 5 across or 3 + 2; one per line stays
@@ -2075,6 +2288,13 @@ def place(cv, items, xl, xr, c, off, q=None, ys=None):
             else:
                 c += PITCH + ((1.0 if cv.coltop else 2.3) if any(x[3] for x in it.cells) else 0) + up + getattr(cv, 'eq_dn', 0.0)
                 cv.eq_dn = dn
+                if KOR_P and not stack:
+                    kk = kor_kind(it)
+                    c += kor_gap(kp, kk, ktop, ksum)
+                    if ksum or kk == 'summary':
+                        ksum = not it.last
+                        kk = 'sumend' if it.last else kk
+                    kp, ktop = kk, False
                 if MATH and q is not None and len(stack) == 1 and not getattr(cv, 'box_first', False) and EXAM_YEAR <= 2024 \
                         and re.match(r'(\([가-하]\)|∙|[ㄱ-ㅎ]\.)', ''.join(ch for ch, *_ in it.cells[:4])):
                     # a new (가)/(나), ∙ or ㄱ./ㄴ. item in a frame is a new paragraph 4.91 further down (2022 9월 ~ 2025 9월,
@@ -2259,6 +2479,10 @@ def place(cv, items, xl, xr, c, off, q=None, ys=None):
                 top = c - off + 9.0
             else:
                 top = c - off + (22.68 if q is not None and q.get('prev') == 'num' else 21.48)
+                if q is not None and not it[1] and styles.PROFILE['subject'] != '수학영역':
+                    top = c - off + 34.3 - 18.54    # 국어 question frame, no title: previous line -> first line 34.3 (86 in 15 papers, work2/boxp.py)
+                if KOR_P:
+                    top = c - off + 10.4    # 국어 passage frame: previous baseline -> first line 28.9 (KICE 3 of 4: 28.2~28.9)
                 if q is not None and q.get('prev') == 'box':
                     top = c - off + PITCH - 24.0 + 19.3      # box to box: 19.3 between the rules (corpus median)
             if styles.PROFILE['subject'] == '수학영역' and q is not None and len(stack) == 0:
@@ -2275,13 +2499,50 @@ def place(cv, items, xl, xr, c, off, q=None, ys=None):
                 q.pop('hang_bullet', None); q.pop('dots_x', None); q.pop('rel_x', None)
                 c = top + ((25.6 if EXAM_YEAR >= 2026 else 22.0) if it[1] else 18.2) - PITCH + off
                 xl, xr = bl + 10.1, xr - 0.7 - 10.1
+            elif len(it) > 4 and q is not None and not stack and not MATH:
+                # a label frame beside a content frame, rows 10 apart (KICE 2023_9월 화작 42: previous baseline -> top
+                # 15.8, top -> first line 15.7, pitch 17.2, last line -> bottom 7.2; label frame 29 wide, 9 from the
+                # content frame, the label 9.98pt centred)
+                top, x0_ = c - off + 15.8, xl + TEXT_X
+                stack.append((top, x0_ + it[4] + 9.0, xr, '', xl))
+                side_[len(stack)] = (x0_, x0_ + it[4], it[1])
+                pst.append((len(stack), PITCH))
+                PITCH = 17.2
+                c = top + 15.7 - PITCH + off
+                xl, xr = x0_ + it[4] + 9.0 + 2.6, xr - 2.6
+            elif KOR_P and not stack and not it[1] and k + 1 < len(items) and kor_kind(items[k]) == 'mark' and \
+                    isinstance(items[k + 1], tuple) and items[k + 1][0] == 'END':
+                # a frame holding only a mark ('[A]': a paragraph left blank) is set like one line: the mark 20.9
+                # under the previous baseline, the next line or question as after a line (KICE 2023_수능, 2024_9월,
+                # 2026_수능 작문 43: 20.9 / 20.9 / 22.4 in, 38.2 / 38.1 / 40.6 to the next number)
+                top = c - off + PITCH + 2.5 - 13.0
+                stack.append((top, (xl + xr) / 2 - 30.0, (xl + xr) / 2 + 30.0, '', (xl, xr), 'mark'))
+                c += 2.5
             else:
+                if KOR_MOCK_BOX and q is not None and not stack and it[1]:
+                    top += 3.3      # see KOR_MOCK_BOX: line before -> first line 46.3 (47.3) instead of 43.0
                 stack.append((top, bl, xr, it[1], xl))
+                if len(it) > 2 and it[2]:
+                    pst.append((len(stack), PITCH))
+                    PITCH = it[2]       # KICE small-type frame: its own pitch (15.4~17.8, work2/boxsize.py)
                 c = top + (21.48 if it[1] else 18.54 if len(stack) == 1 else 15.5) - PITCH + off
                 xl, xr = bl + 8.5, xr - 8.5
         elif it[0] == 'END' and stack:
-            top, bl, br, title, oxl = stack.pop()
+            if pst and pst[-1][0] == len(stack):
+                PITCH = pst.pop()[1]
+            sd_ = side_.pop(len(stack), None)
+            top, bl, br, title, oxl, *mk_ = stack.pop()
             bot = c - off + (11.34 if not stack else 8.0)
+            if sd_:
+                bot = c - off + 7.2
+                if not cv.dry:
+                    sh = cv.page.new_shape()
+                    sh.draw_rect(fitz.Rect(sd_[0], top, sd_[1], bot))
+                    sh.finish(width=0.36); sh.commit()
+                    lab = Line(0, sd_[2], True, 'C', 9.98 / SX)
+                    cv.draw_line(lab, sd_[0], sd_[1], (top + bot) / 2 + 5.05)
+            if mk_:
+                bot = c - off + 7.0
             mathbox = styles.PROFILE['subject'] == '수학영역' and q is not None and not stack
             if mathbox:
                 bot = c - off + 10.2 + getattr(cv, 'eq_dn', 0.0)     # KICE math: last line -> frame bottom 10.2 + its depth over plain text
@@ -2309,8 +2570,22 @@ def place(cv, items, xl, xr, c, off, q=None, ys=None):
             xl, xr = oxl, br + (0.7 if mathbox else 0)
             # KICE math: frame bottom -> next 30.0 (<보기> -> choices 28.55, 10 of 11)
             c = bot + ((28.55 if title else 30.0) if mathbox else 24.0 if not stack else 15.0) - PITCH + off
+            if q is not None and not stack and not title and not mk_ and not mathbox:
+                c -= 35.34 - 34.0               # 국어 question frame, no title: last line -> next 34.0 (87, work2/boxp.py)
+            if KOR_MOCK_BOX and q is not None and not stack and title:
+                c -= 1.36                       # see KOR_MOCK_BOX: last line -> next 34.0 instead of 35.4
+            if KOR_P and not stack:
+                c = bot + 19.0 - PITCH + off    # 국어 passage frame: last line -> next 30.3 (KICE 2022_9월 화작 35~37)
+            if mk_:
+                xl, xr = oxl                    # the mark frame left the text edges alone
+                c = bot - 7.0 + off             # the mark's baseline: what follows comes as after a line
             if mathbox:
                 cv.eq_dn = 0.0
+            nx_ = items[k] if k < len(items) else None
+            if sd_ and isinstance(nx_, tuple) and len(nx_) > 4:
+                c = bot + 10.0 - 15.8 + off     # the next row: 10 below
+            if not stack:
+                cv.frame_end = (c, bot)         # where a question ending in a frame has its bottom rule
             if q is not None and not stack:
                 q['prev'] = 'box'
         elif it[0] == 'RTABLE':
@@ -2328,10 +2603,12 @@ def place(cv, items, xl, xr, c, off, q=None, ys=None):
             rt = rtable(cv, rows, xr, last_y if last_end < left_ - 8.0 + 0.5 else last_y + PITCH)
         elif it[0] == 'TABLE':
             # grid table (KICE <보기> data tables): 0.36 rules, shaded first row, small centred cells
-            rows = []
+            rows, krows = [], []
             while k < len(items) and not (isinstance(items[k], tuple) and items[k][0] == 'END'):
                 if isinstance(items[k], Line):
                     rows.append(''.join(ch for ch, *_ in items[k].cells))
+                    r_ = items[k].right
+                    krows.append((rows[-1], MARK.sub('', r_)) if r_ else (None, rows[-1]))
                 k += 1
             k += 1
             c, rt = clear_rt(c, off, rt, RT_BASE)
@@ -2350,6 +2627,10 @@ def place(cv, items, xl, xr, c, off, q=None, ys=None):
                 cv.mt_bot = bot_
                 cv.eq_dn = 0.0        # the line before the table must not push the one after it
                 q['prev'] = 'mtable'
+            elif not MATH and 'xs=' in it[1]:
+                c = kor_grid(cv, krows, it[1], xl + (TEXT_X if q is not None and not stack else 0), c, off)
+                if q is not None:
+                    q['prev'] = 'box'
             else:
                 c = table(cv, rows, xl + (TEXT_X if q is not None and not stack else 0), xr, c, off)
                 if q is not None:
@@ -2456,12 +2737,26 @@ def place(cv, items, xl, xr, c, off, q=None, ys=None):
                 w = full if frac >= 0.85 else frac * full     # wide figures (0.85 and over) run to the text edges
                 if styles.PROFILE['subject'] == '수학영역':
                     w = frac * full                           # math: the figure's own width (a 0.864 KICE figure was blown up to full)
+                elif re.match(r'P\d+ ', it[1].strip()):
+                    # 국어 (kor2tr crops of the 200 dpi source page): the crop's own printed size; blowing a 0.95 crop
+                    # up to the text edges made it 5% taller (2026_9월 44 (나): +15.8)
+                    w = min(full, pw * 72.0 / 200.0)
                 h = w * ph / pw
             lim = LAST_BASE - COL_TXT - 60
             if h > lim:
                 w, h = w * lim / h, lim
+            if re.search(r"\sfloat\b", it[1]) and not MATH and png is not None and not scene:
+                # 국어 (kor2tr ' float'): the source sets lines beside the picture (their breaks kept), so it takes no
+                # height: right on the text edge, its top level with the next line's (2022_수능 p1, 2023_수능 p5, ...)
+                top = c - off + PITCH - SIZE
+                if not cv.dry:
+                    cv.note_bot(top + h)
+                    cv.page.insert_image(fitz.Rect(xr - w, top, xr, top + h), stream=png)
+                continue
             inq = q is not None                 # question and box pictures: 15.75 below the line, 26.2 to the next baseline
             top = c - off + (15.75 if inq else 9.72)
+            if inq and stack and not MATH:
+                top = c - off + 9.5     # 국어 picture in a box after a line: 9.5 under it (median of 17, work2/imgsurvey.py)
             if inq and styles.PROFILE['subject'] == '수학영역':
                 # KICE math (17 papers): previous baseline -> picture top 23.8 after text, 24.5 after the number line,
                 # 34.7 after a choice row
@@ -2492,12 +2787,18 @@ def place(cv, items, xl, xr, c, off, q=None, ys=None):
             nxt = next((x for x in items[k:] if x is not None), None)
             label = isinstance(nxt, Line) and re.fullmatch(r'\([가-라]\)', ''.join(ch for ch, *_ in nxt.cells))
             c = top + h + (20.5 if mid_box else 26.2 if inq else 30.0 if label else 15.5) - PITCH + off
+            if inq and not stack and styles.PROFILE['subject'] != '수학영역':
+                # KICE 국어 question pictures: bottom -> next line 23.8 (median of 54, 15 papers); a picture that ends
+                # the question is its bottom: the next number 37.6 below it (2024_6월 40, a full column)
+                c = top + h + (23.8 - PITCH if nxt is not None else -0.4) + off
             if inq and not mid_box and styles.PROFILE['subject'] == '수학영역':
                 c = top + h + 30.7 + FIG_DB - PITCH + off        # KICE math: picture bottom -> next text baseline 30.7 (choices: 30.1 + FIG_DBC)
             if inq:
                 q['prev'] = 'img'
                 q['img_bottom'] = top + h
     c, rt = clear_rt(c, off, rt, RT_BASE)      # its height is the question's too (the next question starts below it)
+    if KOR_P and not cv.measuring:
+        cv.kor = (kp, ktop, ksum)
     return c
 
 
@@ -2622,7 +2923,8 @@ def build(out):
     """Two passes: a dry layout pass finds how much height each column leaves over, then the real pass
     shares that height equally among the column's gaps before questions and set headers, as KICE does."""
     global PITCH, PAGE_PITCH
-    PITCH, PAGE_PITCH = PITCH0, dict(PAGE_PITCH0)     # a second build in one process sets the same pages
+    PITCH, PAGE_PITCH = PITCH0, dict(PAGE_PITCH0)
+    COL_PITCH.clear()     # a second build in one process sets the same pages
     for lst in (DUMP, BREAK_PROBE):
         if lst is not None:
             lst.clear()
@@ -2655,7 +2957,7 @@ def build(out):
             if state['col'] > 1:
                 cv.new_page()
                 state['col'] = 0
-            PITCH = PITCH0 * PAGE_PITCH.get(cv.pages, 1.0)
+            PITCH = PITCH0 * PAGE_PITCH.get(cv.pages, 1.0) * COL_PITCH.get((cv.pages, state['col']), 1.0)
             state.update(y=None, shift=0.0, id=state['id'] + 1)
             stats[state['id']] = {'g': 0}
 
@@ -2673,6 +2975,16 @@ def build(out):
                 cv.dry, cv.measuring = was, False
                 cv.coltop, cv.eq_dn, cv.prev_disp, cv.box_first = keep
 
+        def foot_frame(q, top_):
+            # a 국어 question ending in a frame fits when its bottom rule does: KICE sets frames down to 1066.4 at a
+            # column's foot (rule 9.5~11.3 under the last line; 15 papers 2022~2026, work2/footbox.py)
+            if MATH or not q or not (isinstance(q[-1], tuple) and q[-1][0] == 'END') or lim() != LAST_BASE:
+                return False
+            cv.frame_end = None
+            h = height(q, COLS[state['col']][0], COLS[state['col']][1], {})
+            fe = getattr(cv, 'frame_end', None)
+            return fe is not None and abs(fe[0] - h) < 0.01 and top_ + fe[1] <= FRAME_FOOT
+
         def flex():
             """A shareable gap starts here."""
             stats[state['id']]['g'] += 1
@@ -2685,8 +2997,21 @@ def build(out):
                     sh.draw_line(a, b)
                 sh.finish(width=width); sh.commit()
 
+        def to_page(tp):
+            # SRC_PAGES: a set header or question the source sets in a later column (page, column) starts there too
+            while SRC_PAGES and tp is not None and (cv.pages, state['col']) < tp:
+                next_col(over=True)     # KICE fills a column it breaks itself
+
+        def is_late(tp):
+            # ... and one that lands past it asks build() to tighten that page (squeeze)
+            if SRC_PAGES and tp is not None and (cv.pages, state['col']) > tp:
+                MEMO['late'].append(tuple(tp))
+
+        MEMO['late'] = []
         next_col()
         report.update(questions=[], warnings=[])
+        report.pop('headers', None)
+        report.pop('passages', None)
         for s in sets:
             x0, x1 = COLS[state['col']]
             CUR['where'] = f"question {min(s['QS'])} ({s.get('QFILE', {}).get(min(s['QS']), s.get('FILE'))})"
@@ -2694,10 +3019,23 @@ def build(out):
             mark = lambda: pageq.setdefault(cv.pages, set()).add(min(s['QS']))
             hdr = s.get('HEADER', 'NONE')
             has_hdr = bool(hdr) and hdr != 'NONE'
+            tp_ = s.get('QPAGE', {}).get(min(s['QS']))
+            tp_ = s.get('HPAGE', tp_) if has_hdr else tp_
+            to_page(tp_)
             need = 12 * PITCH if s['PASSAGE'] else height(first_q, x0, x1, {})
             gap0 = SET_MIN if has_hdr else Q_MIN
-            if state['y'] is not None and state['y'] + gap0 + need > lim():   # a set never starts with a few lines left
+            if styles.PROFILE['subject'] == '수학영역' or not s['PASSAGE']:
+                late_ = state['y'] is not None and state['y'] + gap0 + need > lim()   # a set never starts with a few lines left
+            else:
+                # KICE 국어 starts a set (header and passage) under the last question only with HDR_ROOM or more left
+                # below its last baseline (165 decisions in 15 papers, work2/hdrfeat.py: 150 fit, leave-one-paper-out
+                # 149 = 90.3%; the old 12 lines + gap, 257pt, fits 146)
+                late_ = state['y'] is not None and lim() - state['y'] < HDR_ROOM
+                if SRC_PAGES and tp_ is not None:
+                    late_ = False       # the source's own column for the set wins over the rule (to_page did the rest)
+            if late_:
                 next_col()
+            is_late(tp_)
             x0, x1 = COLS[state['col']]
             if has_hdr:
                 if state['y'] is None:
@@ -2706,6 +3044,9 @@ def build(out):
                     flex()
                     y = state['y'] + SET_MIN
                 mark()
+                if not layout:      # where each set header went (kice.measure.kor_compare reads it)
+                    report.setdefault('headers', []).append(dict(q=min(s['QS']), page=len(cv.doc), col=state['col'],
+                                                                 base=round(y + state['shift'], 2)))
                 state['y'] = header(cv, hdr, x0, x1, y + state['shift']) - state['shift']
             # passage in a 0.36 frame, split across columns between units; the frame stays open at a column break
             us = units(s['PASSAGE'])
@@ -2722,6 +3063,7 @@ def build(out):
                     ftop = 158.6
                     c = COL_TXT + (TITLE_SHIFT if cv.pages in cv.titled else 0) - PITCH + sft
                 mark()
+                cv.kor = (None, True, False)        # a passage's column part opens with no kind spacing (kor_gap)
                 j = i
                 is_label = lambda u: len(u) == 1 and isinstance(u[0], Line) and \
                     re.fullmatch(r'\([가-라]\)', ''.join(ch for ch, *_ in u[0].cells))
@@ -2729,12 +3071,19 @@ def build(out):
                     if j == i and us[j] == [None]:      # a blank line never opens a column
                         j += 1
                         continue
+                    if us[j][0] == ('COLBREAK', ''):   # the source's column break (SRC_PAGES), else nothing
+                        j += 1
+                        if SRC_PAGES and j - 1 > i and j < len(us):
+                            break
+                        continue
                     need = height(us[j], x0 + INSET, x1 - INSET)
                     # a (가)/(나) label stays with what it labels, and a blank line before it goes with it
                     k2 = j + 1 if us[j] == [None] and j + 1 < len(us) and is_label(us[j + 1]) else j
                     if is_label(us[k2]) and k2 + 1 < len(us):
                         need = sum(height(u, x0 + INSET, x1 - INSET) for u in us[j:k2 + 2])
                     if c - sft + need > lim() and j > i:
+                        if SRC_PAGES:
+                            MEMO['late'].append((cv.pages, state['col']))     # the source fits more of the passage here: squeeze
                         break
                     c = place(cv, us[j], x0 + INSET, x1 - INSET, c, 0, None, ys)
                     j += 1
@@ -2756,6 +3105,10 @@ def build(out):
                                 lx += adv(ch, True, SIZE)
                     sh.commit()
                 state['y'] = c - sft
+                if not layout:      # each column part of a passage: its line baselines (kice.measure.kor_compare)
+                    yl = sorted(ys[id(it)] for u in us[i:j] for it in u if id(it) in ys)
+                    report.setdefault('passages', []).append(dict(q=min(s['QS']), page=len(cv.doc), col=state['col'],
+                                                                  ys=[round(v, 2) for v in yl]))
                 state['last'] = 'p'
                 i = j
                 more = i < len(us)
@@ -2775,7 +3128,9 @@ def build(out):
                 # tall figure): set it the same way
                 cb = next((j for j, it in enumerate(q) if isinstance(it, tuple) and it[0] == 'COLBREAK'), None)
                 rest = None
-                if cb is not None:
+                if cb is not None and not MATH and not SRC_PAGES:
+                    q = q[:cb] + q[cb + 1:]                 # 국어 fill rules only (SRC_PAGES=0): no source breaks
+                elif cb is not None:
                     q, rest = q[:cb], q[cb + 1:]
                 x0, x1 = COLS[state['col']]
                 gap = TXT_RULE + RULE_NUM if after_rule else Q_MIN
@@ -2811,8 +3166,20 @@ def build(out):
                         state['lab_done'] = n
                         state['y'] = rule_y + 68.1 - gap      # the question's number line sits 31.8 under the label box
                         state['label'] = True
-                elif state['y'] is not None and state['y'] + gap - PITCH + height(q, x0, x1, {}) > lim():
-                    next_col()
+                else:
+                    tq_ = s.get('QPAGE', {}).get(n)
+                    to_page(tq_)
+                    top_ = state['y'] + gap - PITCH if state['y'] is not None else None
+                    if top_ is not None and top_ + height(q, x0, x1, {}) > lim() + Q_TOL and not foot_frame(q, top_):
+                        # an elective question (35~45) that does not fit whole is split where at least SPLIT_ROOM is
+                        # left: as many whole paragraphs / frames / pictures as fit stay, the rest opens the next column
+                        if rest is None and n >= 35 and lim() - (state['y'] + gap) >= SPLIT_ROOM:
+                            m_ = split_at(q, lambda part: top_ + height(part, x0, x1, {}) <= lim() + Q_TOL)
+                            if m_:
+                                q, rest = q[:m_], q[m_:]
+                        if rest is None:
+                            next_col()
+                    is_late(tq_)
                 x0, x1 = COLS[state['col']]
                 if state['y'] is None:
                     # first question of a column: KICE math 23.06 below the head rule (170.46 / 241.32 on page 1)
@@ -2889,6 +3256,18 @@ def build(out):
     MEMO.clear()                         # page-1 alignment: questions 2 and 4's rule places, found by the dry run
     dry = Canvas(); dry.dry = dry.layout = True
     stats = run(dry, {})
+    capped = set()
+    while SRC_PAGES and set(MEMO.get('late', [])) - capped:
+        # the first page that let a question, header or passage run on past its source column is tightened one step,
+        # until all start in their source columns; a page at KICE's tightest (SQ_MAX) stays so and the next is tried
+        pg = min(set(MEMO['late']) - capped)
+        k = round((1 - COL_PITCH.get(pg, 1.0)) * PITCH0 / SQ_STEP) + 1
+        if k > SQ_MAX:
+            capped.add(pg)
+            continue
+        COL_PITCH[pg] = (PITCH0 - SQ_STEP * k) / PITCH0
+        dry = Canvas(); dry.dry = dry.layout = True
+        stats = run(dry, {})
     rr = MEMO.get('rule', {})
     if 2 in rr and 4 in rr:
         # KICE (2026_9월~2027_9월, 4 papers) puts both at q4's equal-blank place when that is at or below 610
@@ -2896,14 +3275,17 @@ def build(out):
         # the pair stays above q2's own place: KICE 29.2 (2026_9월) and 15.0 (2027_6월) above our q2 place -> their
         # mean, q2's place - 22.1 (was q2's place: +29.2 / +15.0; now -7.1 / +7.1)
         MEMO['p1'] = rr[4] if rr[4] >= 610 else max(rr[4], rr[2] - 22.1)
+    # KICE keeps 24pt clear above the closing box in 수학; 국어 sets text as close as 11.7 (2025_6월 p16; 15 papers
+    # 2022~2026, work2/closesurvey.py), and its filled last columns end 19.6~30.9 above it
+    CLOSE_CLEAR = 24.0 if styles.PROFILE['subject'] == '수학영역' else 11.5
     for _ in range(4):
-        # KICE keeps 24pt clear above the closing box; a last right column that runs into it sends its overflow on
+        # a last right column that runs into the clearance sends its overflow on
         if CLOSING is None or not stats:
             break
         last = max(stats)
         top = Canvas.closing_box(dry, CLOSING or None)
-        if last % 2 == 1 and stats[last]['nb'] > top - 24.0 and limits.get(last) != top - 24.0:
-            limits[last] = top - 24.0
+        if last % 2 == 1 and stats[last]['nb'] > top - CLOSE_CLEAR and limits.get(last) != top - CLOSE_CLEAR:
+            limits[last] = top - CLOSE_CLEAR
             dry = Canvas(); dry.dry = dry.layout = True
             stats = run(dry, {})
         else:
@@ -2912,7 +3294,7 @@ def build(out):
         # one question filling the last column from its top cannot move: tighten that page only, 1% at a time
         last, pg = max(stats), dry.pages
         top = Canvas.closing_box(dry, CLOSING or None)
-        while last % 2 == 1 and stats[last]['nb'] > top - 24.0 and PAGE_PITCH.get(pg, 1.0) > 0.905:
+        while last % 2 == 1 and stats[last]['nb'] > top - CLOSE_CLEAR and PAGE_PITCH.get(pg, 1.0) > 0.905:
             PAGE_PITCH[pg] = round(PAGE_PITCH.get(pg, 1.0) - 0.01, 2)
             dry = Canvas(); dry.dry = dry.layout = True
             stats = run(dry, {})
@@ -2928,6 +3310,9 @@ def build(out):
                 room = (LAST_BASE - 2.8 - st['nb']) / (st['g'] + 1)     # one more equal share under the last question
             # KICE fills its last column too; ours may hold very little, so a gap there stops at 200
             extra[cid] = max(0.0, room if st['over'] else min(200.0 - Q_MIN, room))
+            if styles.PROFILE['subject'] != '수학영역' and st['g'] == 1 and room + Q_MIN > 259.0:
+                # 국어: a single gap that would grow past 259 stays near 225 and KICE leaves the foot empty
+                extra[cid] = min(extra[cid], 225.0 - Q_MIN)
     if CLOSING is not None and stats:
         last = max(stats)
         if last % 2 == 1 and stats[last]['g']:

@@ -17,6 +17,7 @@ VARS = {
     'AUTO_BREAK': ('typeset', '0 = keep the line breaks in the file, 1 = re-break, 2 = break each paragraph automatically (for your own questions)'),
     'PITCH_SCALE': ('typeset', 'line pitch factor to fit a page budget'),
     'PAGE_PITCH': ('typeset', 'per-page pitch, "3:18.5,4:18.7"'),
+    'SRC_PAGES': ('typeset', '국어: 0 = ignore the line files\' source places (PAGE:/COL:, HPAGE:/HCOL:, <<COLBREAK>>; default 1: start questions, set headers and passage parts in those columns, squeezing a page that overflows)'),
     'SERIES_LINE': ('typeset', 'header series line (default from the style profile)'),
     'WORKBOOK_COL_W': ('typeset', 'workbook mode: one wide column of this width in pt (values/page.py); unset = KICE two-column page'),
     'SUBJECT_TITLE': ('typeset', 'title glyphs (default from the style profile)'),
@@ -43,6 +44,8 @@ VARS = {
     'MTAB_DEBUG': ('convert', 'debug print of math tables'),
     'ALLDIR': ('measure', 'line-file set to measure (all14)'),
     'EQGOLD': ('measure', 'eqaudit gold formulas jsonl (gold3)'),
+    'KORDIR': ('measure', '국어 line-file set to measure with `kice measure kor` (kor2tr output; default kor)'),
+    'KICE_NO_TYPESET': ('measure', '1 = kor_compare reuses the PDFs and reports of an earlier run with the same TAG'),
 }
 
 

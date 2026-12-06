@@ -9,6 +9,8 @@ M = lambda mod: [PY, '-m', mod]
 TOOL = {
     'typeset': M('kice.layout.typeset'),
     'gencheck': M('kice.check.gencheck'),
+    'phrase': M('kice.check.phrase'),
+    'korgen': M('kice.check.korgen'),
     'collide': M('kice.check.collide'),
     'rules': M('kice.check.rules'),
     'mathfig': M('kice.figure.mathfig'),
@@ -16,6 +18,7 @@ TOOL = {
     'kice2tr': M('kice.convert.kice2tr'),
     'losscheck': M('kice.convert.losscheck'),
     'compare_all': M('kice.measure.compare_all'),
+    'kor_compare': M('kice.measure.kor_compare'),
     'eqaudit': M('kice.measure.eqaudit'),
     'lineaudit': M('kice.measure.lineaudit'),
     'build_gold': M('kice.measure.build_gold'),
@@ -72,6 +75,11 @@ def cmd_gen(a):
 
 
 def cmd_check(a):
+    if a.what == 'kor':
+        return run('korgen', a.files).returncode
+    if a.what == 'phrase':
+        return run('phrase', a.files + (['--fetch-dict'] if getattr(a, 'fetch_dict', False) else [])
+                   + (['--hints'] if getattr(a, 'hints', False) else [])).returncode
     if a.what == 'gen':
         return run('gencheck', a.files + (['--sn'] if a.sn else []) + (['--kice'] if a.kice else []) + (['--no-points'] if getattr(a, 'no_points', False) else [])).returncode
     rc = 0
@@ -106,6 +114,9 @@ def cmd_measure(a):
     if a.what == 'cmp':           # TAG [paper ...]; ALLDIR default all14; AUTO_BREAK passes through
         env.setdefault('ALLDIR', 'all14')
         return run('compare_all', a.args, env, cwd=cwd).returncode
+    if a.what == 'kor':           # TAG [paper ...]; KORDIR (default kor): kor2tr output with traces
+        env.setdefault('KORDIR', 'kor')
+        return run('kor_compare', a.args, env, cwd=cwd).returncode
     if a.what == 'gold':          # OUT.jsonl: the formulas of your KICE PDFs, what `measure eq` compares with
         return run('build_gold', [os.path.abspath(x) for x in a.args], env, cwd=cwd).returncode
     if a.what == 'eq':            # [OUT.json]; the corpus formula file by default
@@ -154,8 +165,10 @@ def main(argv=None):
     q.set_defaults(f=cmd_typeset)
     q = s.add_parser('gen', help='generated questions: gencheck -> typeset AUTO_BREAK=2 -> collide+rules -> summary')
     q.add_argument('trdir'); q.add_argument('out'); q.add_argument('--no-points', action='store_true', help='source has no [n점] (workbooks): do not require it'); ts_opts(q); q.set_defaults(f=cmd_gen, style='kice-math')
-    q = s.add_parser('check', help='gen FILE|DIR: KICE writing format; pdf OUT.pdf: glyph collisions + rules on ink')
-    q.add_argument('what', choices=['gen', 'pdf']); q.add_argument('files', nargs='+')
+    q = s.add_parser('check', help='gen FILE|DIR: KICE writing format; phrase FILE|DIR: wording against KICE usage; pdf OUT.pdf: glyph collisions + rules on ink')
+    q.add_argument('what', choices=['gen', 'kor', 'phrase', 'pdf']); q.add_argument('files', nargs='*')
+    q.add_argument('--fetch-dict', action='store_true', help='phrase: download 표준국어대사전 (CC BY-SA, not shipped) into KICE_CACHE')
+    q.add_argument('--hints', action='store_true', help='phrase: also print [띄어쓰기 확인] hints (noun+noun compounds missing from the dictionary; may be fine)')
     q.add_argument('--sn', action='store_true'); q.add_argument('--kice', action='store_true'); q.add_argument('-v', '--verbose', action='store_true'); q.add_argument('--no-points', action='store_true')
     q.set_defaults(f=cmd_check)
     q = s.add_parser('figure', help='kd IN.dsl OUT.svg|OUT.pdf [--width-mm W] | scene SPEC.json OUT.pdf | render SPEC OUT.png')
@@ -164,15 +177,21 @@ def main(argv=None):
     q = s.add_parser('convert', help='kice PDF OUTDIR (KICE PDF -> line files) | loss PDF OUTDIR TRACE.json')
     q.add_argument('what', choices=['kice', 'loss']); q.add_argument('args', nargs=argparse.REMAINDER)
     q.set_defaults(f=cmd_convert)
-    q = s.add_parser('measure', help='against your KICE papers (KICE_CORPUS): cmp TAG [paper..] | gold OUT.jsonl | eq [OUT] | lines TAG')
-    q.add_argument('what', choices=['cmp', 'gold', 'eq', 'lines']); q.add_argument('args', nargs=argparse.REMAINDER)
+    q = s.add_parser('measure', help='against your KICE papers (KICE_CORPUS): cmp TAG [paper..] | kor TAG [paper..] | gold OUT.jsonl | eq [OUT] | lines TAG')
+    q.add_argument('what', choices=['cmp', 'kor', 'gold', 'eq', 'lines']); q.add_argument('args', nargs=argparse.REMAINDER)
     q.set_defaults(f=cmd_measure)
     q = s.add_parser('fonts', help='which of the fonts kice draws with are found (FONTS.md)')
     q.add_argument('-v', '--verbose', action='store_true')
     q.add_argument('--check', action='store_true', help='compare glyph counts, advances and outlines with the measured faces')
     q.set_defaults(f=cmd_fonts)
     s.add_parser('env', help='every switch the engine reads, with the values set now').set_defaults(f=cmd_env)
-    a = p.parse_args(argv)
+    # `check` takes files after its flags too (`kice check phrase --hints FILE`); plain
+    # parse_args stops collecting the nargs='*' list at the first flag.
+    a, extra = p.parse_known_args(argv)
+    if extra and getattr(a, 'files', None) is not None and not any(x.startswith('-') for x in extra):
+        a.files = list(a.files) + extra
+    elif extra:
+        p.error('unrecognized arguments: ' + ' '.join(extra))
     return a.f(a) or 0
 
 
