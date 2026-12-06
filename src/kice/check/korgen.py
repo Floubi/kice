@@ -101,8 +101,9 @@ def split_question(d):
     for ln, t in paragraphs(d['question']):
         box = next((b for b in reversed(stack) if b is not None), None)
         if t.startswith('<<BOX'):
-            # the box name without the converter's pitch / size (<<BOX 보기 p=17.60 s=10.45>>, 2028 sample)
-            nb = (re.sub(r'\s*\b[ps]=[\d.]+', '', t[5:].strip(' >')).strip(), []); boxes.append(nb); stack.append(nb); open_stem = False; continue
+            # the box name without the converter's pitch / size (<<BOX 보기 p=17.60 s=10.45>>, 2028 sample); a label beside
+            # the frame (<<BOX 처음 side=29.0>>) sorts the choices and is not a title the stem names, so it counts as none
+            nb = ('' if re.search(r'\bside=', t) else re.sub(r'\s*\b[ps]=[\d.]+', '', t[5:].strip(' >')).strip(), []); boxes.append(nb); stack.append(nb); open_stem = False; continue
         if t.startswith('<<TABLE') or t.startswith('<<RTABLE'):
             stack.append(None); open_stem = False; continue
         if t.startswith('<<END'):
@@ -339,7 +340,7 @@ def check_set(hq, mem, year=None):
                     rest = body[k + 1][2]                                # the marked words start on the next line
                 rest = re.sub(r'^(\*\*|\^\^|[\s‘’“”\'"])+', '', rest)
                 head = t[:mm.start()]
-                framed = head.endswith('[[') and rest.startswith(']]')       # a framed blank [[㉠]] to fill in
+                framed = head.rstrip().endswith('[[') and rest.startswith(']]')   # a framed blank [[㉠]] / [[ ㉠ ]] to fill in
                 if not (rest.startswith('__') or rest.startswith('[[') or head.rstrip().endswith('__') or rest == '' or framed):
                     e('ERROR', ln, "지문 표지 %s 뒤 구절에 밑줄을(평가원 2022~2026 지문 표지 655개 모두)" % mm.group(0), q)
     parts = re.findall(r'(?:^|\s)\*\*\(([가-마])\)', ' '.join(t for q in mem for _, ind, t, _ in q['passage'] if ind != '<<'))

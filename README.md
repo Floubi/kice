@@ -11,7 +11,7 @@ converted to line files and typeset again, every question lands on the same page
 KICE's PDF, and 93.2% of them start within 3 pt of KICE's vertical position. Of the 9,390 formulas, 99.8% are built
 from the same glyphs as KICE's, and 76.5% of those glyphs are within 0.3 pt of where KICE put them. For the 18
 Korean papers (1,008 questions and 249 passage headers), with kice choosing every page and column break itself,
-96.6% of them land on KICE's page and column and 65.1% start within 3 pt. For the 18 English papers (810 questions
+96.7% of them land on KICE's page and column and 65.2% start within 3 pt. For the 18 English papers (810 questions
 and 144 set headers and notices), the same figures are 99.6% and 65.9%. Details are under
 [Measuring against KICE](#measuring-against-kice).
 
@@ -189,8 +189,8 @@ column. The values were tuned on 2022 to 2026; the three 2027 papers were measur
 
 | Measure (`kice measure kor`) | kice's own breaks | KICE's breaks |
 |---|---|---|
-| Items on KICE's page and column | 96.6% | 98.6% |
-| Starting within 3 pt / 10 pt of KICE's vertical position (of all items; an item in another column counts as a miss) | 65.1% / 72.3% | 76.2% / 86.1% |
+| Items on KICE's page and column | 96.7% | 98.6% |
+| Starting within 3 pt / 10 pt of KICE's vertical position (of all items; an item in another column counts as a miss) | 65.2% / 72.6% | 76.3% / 86.2% |
 | Median distance, over the items on KICE's page and column | 0.6 pt | 0.3 pt |
 | Sections with KICE's page count | 50 of 54 | 49 of 54 |
 | The 2027 papers alone: page and column / 3 pt / 10 pt | 95.2% / 66.2% / 72.9% | 91.9% / 74.8% / 81.0% |
