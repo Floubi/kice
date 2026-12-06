@@ -1,5 +1,5 @@
 """Layout rules: fraction numerator box, lim in a frame,
-figure gaps by era, the generated-text break allowance, overline gaps, 2027 6월 fraction-end gap.
+figure gaps by era, the generated-text break allowance, overline gaps, 2027 6월 fraction-end gap, 국어 AUTO_BREAK.
 Each check imports the engine in a subprocess with its EXAM_YEAR / EXAM_SESSION / AUTO_BREAK (module constants).
 Run: python tests/test_layout.py   (prints 'all passed' at the end)"""
 import json, sys
@@ -8,7 +8,7 @@ fails, done = [], []
 
 
 def probe(code, **env):
-    e = dict({k: None for k in ('EXAM_YEAR', 'EXAM_SESSION', 'AUTO_BREAK', 'BRK_C')}, STYLE='kice-math', **env)
+    e = dict({k: None for k in ('EXAM_YEAR', 'EXAM_SESSION', 'AUTO_BREAK', 'BRK_C')}, **dict(dict(STYLE='kice-math'), **env))
     src = "import json\nfrom kice.layout import typeset as T\nfrom kice.eq import eqtype as E\n" + code
     r = kicetest.run(['-c', src], **e)
     if r.returncode:
@@ -66,6 +66,21 @@ check('P( before a mean: 2024 vs 2026', isinstance(o24, list) and isinstance(o26
 f6 = probe("print(json.dumps(T.EQ_RGAP['frac']))", EXAM_YEAR='2027', EXAM_SESSION='6월')
 f9 = probe("print(json.dumps(T.EQ_RGAP['frac']))")
 check('fraction end gap 2027 6월', isinstance(f6, float) and abs(f6 - 1.21) < 1e-6 and f9 == 2.78, f'{f6} {f9}')
+
+# 7. 국어 AUTO_BREAK: the word straddling the fill point F is pulled up (one syllable past F, a period not counted),
+# sent down (one syllable before F) or broken at F; only a one-line paragraph is marked for breaking, 'a/b|' gives
+# the indent of the lines made from it
+cs = "[[c, 0, False, False] for c in s]"
+k7 = probe("import os, tempfile\ns = '가나 다라마바 사아'\nc = " + cs + "\n"
+           "r = [T.kor_settle(c, 0, 6), T.kor_settle(c, 0, 4), T.kor_settle(c, 0, 5)]\n"
+           "s = '가나 다라마. 사아'\nc = " + cs + "\nr.append(T.kor_settle(c, 0, 5))\n"
+           "f = tempfile.NamedTemporaryFile('w', suffix='.lines.txt', delete=False, encoding='utf-8')\n"
+           "f.write('PASSAGE:\\n1/2|가나 다라¶\\n0|마바\\n0|사아¶\\nQUESTION:\\n'); f.close()\n"
+           "d = T.parse(f.name); os.unlink(f.name)\n"
+           "r.append([[getattr(x, 'kb', False), getattr(x, 'cind', None)] for x in d['PASSAGE'] if isinstance(x, T.Line)])\n"
+           "print(json.dumps(r))", STYLE='kice-kor', AUTO_BREAK='2')
+check('국어 break: pull, push, mid, a/b indent, one-line paragraphs only',
+      k7 == [7, 2, 5, 7, [[True, 2.0], [False, None], [False, None]]], str(k7))
 
 for x in fails:
     print('FAIL', x)

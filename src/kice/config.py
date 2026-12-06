@@ -14,7 +14,7 @@ VARS = {
     'EXAM_YEAR': ('typeset', '학년도; picks the year rules in typeset/eqtype (default 2027)'),
     'EXAM_SESSION': ('typeset', '6월 | 9월 | 수능 | 예시 (the 2028 예시문항 file furniture, provisional)'),
     'EXAM_NO': ('typeset', 'series number shown in the header line; also picks boxed-blank geometry'),
-    'AUTO_BREAK': ('typeset', '0 = keep the line breaks in the file, 1 = re-break, 2 = break each paragraph automatically (for your own questions)'),
+    'AUTO_BREAK': ('typeset', '0 = keep the line breaks in the file, 1 = re-break, 2 = break each paragraph automatically (for your own questions; 국어: a paragraph on one source line, "a/b|" giving the next lines\' indent b)'),
     'PITCH_SCALE': ('typeset', 'line pitch factor to fit a page budget'),
     'PAGE_PITCH': ('typeset', 'per-page pitch, "3:18.5,4:18.7"'),
     'SRC_PAGES': ('typeset', '국어: 0 = ignore the line files\' source places (PAGE:/COL:, HPAGE:/HCOL:, <<COLBREAK>>; default 1: start questions, set headers and passage parts in those columns, squeezing a page that overflows)'),
@@ -57,6 +57,7 @@ VARS = {
     'EQCAPS': ('measure', 'eqaudit: 0 = lay formulas out without their question\'s capital roles (line files)'),
     'KORDIR': ('measure', '국어 line-file set to measure with `kice measure kor` (kor2tr output; default kor)'),
     'ENGDIR': ('measure', '영어 line-file set to measure with `kice measure eng` (eng2tr output folders <paper>/trace.json + common/tr; default eng)'),
+    'KOR_AUTO_BREAK': ('measure', "kor_compare: AUTO_BREAK for the papers it sets (KORDIR line files with one paragraph per line; unset = off)"),
     'KICE_NO_TYPESET': ('measure', '1 = kor_compare reuses the PDFs and reports of an earlier run with the same TAG'),
 }
 

@@ -59,6 +59,8 @@ for tf in sorted(glob.glob(KORDIR + '/*.trace.json')):
         if config.get('KICE_NO_TYPESET') != '1':
             env = dict(os.environ, STYLE='kice-kor', EXAM_YEAR=year, EXAM_SESSION=sess, CLOSING=s['closing'], REPORT=rp)
             env.pop('AUTO_BREAK', None)
+            if config.get('KOR_AUTO_BREAK'):      # KOR_AUTO_BREAK=2: the line files hold one paragraph per line
+                env['AUTO_BREAK'] = config.get('KOR_AUTO_BREAK')
             env['PYTHONPATH'] = os.path.dirname(paths.PKG)
             r = subprocess.run([PY, '-m', 'kice.layout.typeset', o, f'{KORDIR}/{name}/{sec}/tr',
                                 f"({s['elective']})" if s['elective'] else '-', f"{s['pages'][0] + 1}/{meta['pages']}"],

@@ -1287,12 +1287,21 @@ def parse(path):
             if '|' not in raw:
                 raise TypesetError(f"{where()}: a line must start with its indent and '|' ('0|...'): {raw.strip()[:40]!r}")
             ind, text = raw.split('|', 1)
+            # '1/1.84|': first-line indent / indent of the lines AUTO_BREAK makes from it (국어, one paragraph per line)
+            cind = None
+            mc = re.fullmatch(r'\s*(\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)\s*', ind)
+            if mc:
+                ind, cind = mc.group(1), float(mc.group(2))
             if ind.strip() not in ('R', 'C') and not re.fullmatch(r'\s*\d+(\.\d+)?\s*', ind):
-                raise TypesetError(f"{where()}: bad indent {ind.strip()!r} before '|' (a number, R or C)")
+                raise TypesetError(f"{where()}: bad indent {ind.strip()!r} before '|' (a number, a/b, R or C)")
             last = text.rstrip().endswith('¶')
             text = text.rstrip().rstrip('¶')
             align = ind.strip() if ind.strip() in ('R', 'C') else 'L'
             ln = Line(0 if align != 'L' else float(ind), text, last or align != 'L', align, caps=caps, prev=prev)
+            if cind is not None:
+                ln.cind = cind
+            if KOR_AUTO and last and align == 'L' and not (d[sec] and isinstance(d[sec][-1], Line) and not d[sec][-1].last):
+                ln.kb = True        # a whole paragraph on one source line: kor_ends breaks it (KICE line files keep theirs)
             prev = text
             plain = ''.join(c for c, *_ in ln.cells)
             if sec == 'PASSAGE' and re.fullmatch(r'\([가-라]\)', plain):
@@ -1318,6 +1327,8 @@ def parse(path):
         for l in d['PASSAGE']:
             if isinstance(l, Line) and 1.2 <= l.indent <= 2.2:
                 l.indent = 19.02 / HAN
+            if isinstance(l, Line) and 1.2 <= getattr(l, 'cind', 0) <= 2.2:
+                l.cind = 19.02 / HAN
     if MATH and AUTO_BREAK:
         d['QUESTION'] = join_paras(d['QUESTION'])
     return d
@@ -1400,7 +1411,7 @@ def reflow(items, width=None, level=0):
             par.append(items[i + len(par)])
         i += len(par)
         worst = min(squeeze(l, width - l.indent * HAN)[0] for l in par[:-1] or par if not l.last) if len(par) > 1 else 0
-        if len(par) < 2 or worst >= REFLOW or any('·····' in l.src for l in par):
+        if len(par) < 2 or worst >= REFLOW or any('·····' in l.src for l in par) or getattr(par[0], 'kbd', False):
             out += par; continue        # (leader dots run to the edge by hand: KICE 2024_수능 화작 36, a mark after them)
         cells = []
         for l in par:
@@ -1492,6 +1503,10 @@ def load_sets():
             LOAD_WARN.append(dict(kind='duplicate', q=n, kept=qf.get(n), dropped=d['FILE'],
                                   msg=f"question {n}: {d['FILE']} dropped, {qf.get(n)} already gives it"))
         s['QS'].setdefault(n, d['QUESTION'])
+    if KOR_AUTO:
+        for s_ in sets.values():
+            if not s_['BRACKETS']:          # (bracket rules count source lines, as for reflow below)
+                s_['PASSAGE'] = kor_break_passage(s_['PASSAGE'])
     if REFLOW is not None:
         for s_ in sets.values():
             if not s_['BRACKETS']:          # [A]~[D] side brackets count source lines: keep those passages as they are
@@ -1924,6 +1939,7 @@ AUTO_BREAK = config.get('AUTO_BREAK') in ('1', '2')
 # Not for KICE line files: their '¶' lines are KICE's own hand breaks, which its editors squeezed past
 # 2.5pt (AUTO_BREAK=1 with this rule, KICE line files within 3pt: 77.7 -> 76.9%, 10 questions 8~10pt lower, '일 때,' / '[3점]' pushed down)
 AUTO_ONE = config.get('AUTO_BREAK') == '2'
+KOR_AUTO = AUTO_BREAK and not MATH      # 국어: a paragraph written on one source line is broken by kor_ends
 HS_MIN = 0.97
 BREAK_PROBE = [] if config.get('BREAK_PROBE') else None      # BREAK_PROBE=file.json: fit numbers of every line
 NO_START = set('.,?!):;]}’”…·%')
@@ -2293,6 +2309,136 @@ def auto_split(cv, it, items, k, q, stack, xl, xr):
     return head
 
 
+# ---- KICE 국어 automatic line breaking (AUTO_BREAK set, 국어 only) ------------------------------------------------
+# Measured on every KICE 국어 paragraph of 2022~2025 (18 papers, 6,973 paragraphs, 16,759 lines; kbreak-20261206):
+# each paragraph joined, its line rooms taken from where kice draws each line. KICE (Hancom) does not break at word
+# spaces with one overflow allowance: that ceiling is 68.5% of lines (best constant, 12pt). It fills syllables, then
+# settles the word that straddles the fill point F: with one syllable of it left past F (punctuation not counted) the
+# word is pulled up (2 kept + 1 past F: 883 of 909), with one syllable before F it goes down (1 + 3: 379 of 556,
+# 1 + 1 and 1 + 2 are mixed), otherwise it is broken at F inside the word (2 + 2 unpunctuated: 239 of 391; 2 + 3:
+# 124 of 200). The fill takes the syllables that fit the room at their natural widths, no allowance (grid on
+# 2022~2025 over a constant, per space and per pair allowance: 0 / 0 / 0 best, 84.2% of line ends teacher-forced;
+# 2026~2027, never tuned on: 84.1%; paragraphs whole 82.6% / 82.7%, against 77.1% for the best constant). Most of the
+# rest are lines KICE's editors re-spaced by hand: on lines KICE set at its normal letter spacing the rule is right
+# 5,032 of 5,193 (96.9%), on lines it tightened by 4% or more 77 of 638
+KB_PUNCT = set('.,?!)]}’”…·%:;」』〕〉》｣')
+_HG = re.compile(r'[가-힣]')
+
+
+def kor_ends(cells, lo, rooms, size):
+    """KICE's lines for one paragraph's cells from lo: [(start, end)], rooms(i) the text width of line i"""
+    N = len(cells)
+    out, s, li = [], lo, 0
+    while s < N:
+        seg = cells[s:]
+        a = advances(seg, size)
+        r = rooms(li)
+        P_, F = 0.0, s
+        for j in range(1, N - s + 1):
+            c = seg[j - 1]
+            P_ += a[j - 1]
+            if c[0] == ' ':
+                continue
+            last = advances(seg[max(0, j - 2):j], size)[-1]
+            w = P_ - a[j - 1] + last + (raw(c[0], c[1], size) - adv(c[0], c[1], size))
+            if w <= r + 1e-6:
+                F = s + j
+            else:
+                break
+        e = N if F >= N else kor_settle(cells, s, F)
+        if e <= s:
+            e = N
+        out.append((s, e))
+        s = e
+        while s < N and cells[s][0] == ' ':
+            s += 1
+        li += 1
+    return out
+
+
+def kor_settle(cs, s, F):
+    """the line end for a fill point F (see above): F itself at a word end, else pull, push or break the word"""
+    N = len(cs)
+    a = F
+    while a > s and cs[a - 1][0] != ' ':
+        a -= 1
+    b = F
+    while b < N and cs[b][0] != ' ':
+        b += 1
+    if F == b:
+        return F
+    down = a - 1 if a - 1 > s else b               # the word goes down (unless it would leave the line empty)
+    if a == F:
+        return down
+    if sum(1 for c in cs[F:b] if c[0] not in KB_PUNCT) <= 1:
+        return b
+    if F - a <= 1:
+        return down
+    k = F
+    while k > a and not (_HG.match(cs[k - 1][0]) and _HG.match(cs[k][0])):
+        k -= 1
+    return k if k > a else down
+
+
+def kor_cut(it, s, e, first, last):
+    """the line of `it` holding cells[s:e]"""
+    ln = copy.copy(it)
+    cs = it.cells[s:e]
+    while cs and cs[-1][0] == ' ':
+        cs = cs[:-1]
+    ln.cells, ln.last, ln.kb, ln.kbd = cs, last, False, True
+    if not first:
+        ln.indent, ln.pre_blank = getattr(it, 'cind', 0.0), None
+    return ln
+
+
+def kor_break_passage(items):
+    """AUTO_BREAK, 국어 passages (load_sets, so a paragraph may still run on into the next column): every one-line
+    paragraph outside frames broken at the passage measure"""
+    out, depth = [], 0
+    for it in items:
+        if isinstance(it, tuple):
+            depth += it[0] in ('BOX', 'SAY', 'TABLE', 'RTABLE')
+            depth -= it[0] == 'END' and depth > 0
+        if not (isinstance(it, Line) and getattr(it, 'kb', False)) or depth or it.bar or it.right:
+            out.append(it); continue
+        k_ = it.size / SIZE
+        spans = kor_ends(it.cells, 0, lambda i: PASS_W - (it.indent if i == 0 else getattr(it, 'cind', 0.0)) * HAN * k_,
+                         it.size)
+        out += [kor_cut(it, s, e, i == 0, i == len(spans) - 1) for i, (s, e) in enumerate(spans)]
+    return out
+
+
+def kor_split(it, items, k, q, stack, xl, xr):
+    """AUTO_BREAK, 국어 question lines and frames (place()): this line's end from where place() will set it; the rest
+    goes back into items at k as the next line, broken again when it comes up"""
+    if it.bar or it.right or it.align != 'L' or (q is None and not stack):
+        return it                   # (a passage's own lines were broken in load_sets, but where [A] brackets count them)
+    k_ = it.size / SIZE
+    txt = ''.join(ch for ch, *_ in it.cells)
+    lo, x0, ind = 0, xl, it.indent
+    if q is not None and not stack:
+        ind = 0
+        mn = re.match(r'(\d+)\.\s*', txt) if not q.get('started') else None
+        if mn:
+            lo, x0 = mn.end(), xl + num_text_x(mn.group(1))
+        elif txt[:1] in '①②③④⑤':
+            lo = 1
+            while lo < len(it.cells) and it.cells[lo][0] == ' ':
+                lo += 1
+            x0 = xl + TEXT_X + 15.78
+        else:
+            x0 = xl + TEXT_X + (HAN if q.get('choice') else 0)
+    spans = kor_ends(it.cells, lo, lambda i: xr - x0 - ind * HAN * k_, it.size)
+    if len(spans) < 2:
+        return it
+    head = kor_cut(it, 0, spans[0][1], True, False)
+    tail = kor_cut(it, spans[1][0], len(it.cells), False, it.last)
+    tail.kb = True
+    items.insert(k, tail)
+    return head
+
+
 # KICE 국어 question placement (2022~2026, 15 papers, on KICE's own geometry, work2/qfit.py, qsplit.py):
 # a question stays in the column iff it fits whole, with 2pt to spare that KICE takes back by a tighter line pitch
 # (820 of 834 = 98.3%; 0.5pt: 97.6%); one that does not fit is never split in the common part (0 of 159) and is
@@ -2469,6 +2615,8 @@ def _place(cv, items, xl, xr, c, off, q=None, ys=None):
                 xb = rt[0] - 8.0 if rt is not None and c - off + PITCH < rt[1] + 4 and not getattr(it, 'tabs', None) \
                     and ''.join(ch for ch, *_ in it.cells[:1]) not in tuple('①②③④⑤') else xr
                 it = auto_split(cv, it, items, k, q, stack, xl, xb)     # KICE-style breaking where a line is too long
+            if KOR_AUTO and getattr(it, 'kb', False):
+                it = kor_split(it, items, k, q, stack, xl, xr)          # (before the word-frame push and eq_room below)
             # a word frame pushes its line 2.3 down (1.0 when the line opens a column)
             up, dn = eq_room(it.cells, it.size, frame=bool(stack))       # math: tall formulas push their line, deep ones the next
             isnum = MATH and q is not None and not stack and not q.get('started') and \
