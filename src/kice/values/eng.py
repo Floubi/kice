@@ -36,6 +36,8 @@ SPACE_FOOT = 2.76
 BRK_EN_ALLOW = 0.75                 # an English line may hold words this much (pt) over its room
 BRK_KO_SHRINK = 2.3                 # a Korean line: each word space may shrink this much (pt) to hold a word
 BRK_SPACE_EN = 3.03                 # an English word space at its natural width (last lines of paragraphs)
+BRK_PULL_A = -8.0                   # pull the next line's first unit back when it overflows at most A + C pt per glyph
+BRK_PULL_C = 1.4                    #   of that unit (KICE's hand squeeze: longer words are pulled from further)
 BRK_TRACK = -0.01                   # KICE's letter tracking on an unsqueezed line, per glyph but the word's last
 BRK_CHAR = {'r －': 3.117, 'lr [': -0.276, 'lr 3': -0.81, 'lb e': -0.151, 'lb o': -0.33, 'lb t': -0.406,
             'lb r': -0.361, 'r ―': 2.756, 'lr …': -1.26, 'lr ～': 4.77, 'lb a': -0.69, 'lb n': -0.569, 'lb d': -0.414,
@@ -85,7 +87,7 @@ KEYS = ['COLS', 'TEXT_X', 'IND', 'NUM_TEXT', 'HDR2_X', 'FRAME_X', 'BOX_X', 'BOX_
         'CHOICE_STOPS_AFTER3', 'CHOICE_GAP', 'UNDER_DY', 'UNDER_W', 'BLANK_DY', 'TAB', 'ROW_LINE', 'ROW_TOP',
         'ROW_BOT', 'SIZE', 'HAN_ADV', 'SPACE_KO', 'SPACE_EN', 'SPACE_FOOT', 'PITCH', 'P_DEFAULT', 'G_MIN',
         'STEP_MAX', 'STEP_RULES', 'TABLE_RULE', 'TABLE_FILL', 'SAME', 'GAP', 'GAP_DEFAULT', 'VIA', 'FLEX_EXTRA', 'TOP', 'TOP1', 'FOOT',
-        'FOOT_LAST', 'TAIL', 'PAGE_OF_Q', 'BRK_EN_ALLOW', 'BRK_KO_SHRINK', 'BRK_SPACE_EN', 'BRK_TRACK', 'BRK_CHAR',
+        'FOOT_LAST', 'TAIL', 'PAGE_OF_Q', 'BRK_EN_ALLOW', 'BRK_KO_SHRINK', 'BRK_PULL_A', 'BRK_PULL_C', 'BRK_SPACE_EN', 'BRK_TRACK', 'BRK_CHAR',
         'BRK_PAIR', 'CHOICE_ROWS', 'CHOICE_ROWS_MIN', 'CHOICE_WRAP']
 P12 = ['2022~2025 (12 papers, 6월 9월 수능)']
 TR = 'eng2tr traces (positions of every line of the line files)'
@@ -140,6 +142,8 @@ PROV = {
     'FRAME_X': dict(papers=P12, n='set passage lines starting 8.5 (543) / 8.4 (403) from the column; justified ends 308.9', rule='mode', script='ebreak-20261206/work/ana2.py, ana3.py'),
     'BRK_EN_ALLOW': dict(papers=P12, n='passage and frame paragraphs: free-run lines 1734 (0 pt) -> 1791 of 3447; check 2026~2027 717 -> 735 of 1440', rule='grid 0~2.5, best on both halves', script='ebreak-20261206/work/grid1.py'),
     'BRK_KO_SHRINK': dict(papers=P12, n='Korean stem and listening lines on KICE widths: 927 of 1003 breaks', rule='best per-space allowance', script='ebreak-20261206/work/koana.py'),
+    'BRK_PULL_A': dict(papers=P12, n='passage and box paragraphs: free-run lines 2405 -> 2609 of 4616; check 2026~2027 952 -> 1101 of 2003; choice wraps 60 -> 77 of 91', rule='grid a -9~-4, c 0.8~1.8, best on tune (a logistic on overflow and word glyphs gives 1.37 n - 7.0)', script='ebreak-20261206/work/exp5.py, exp6.py, exp9.py'),
+    'BRK_PULL_C': dict(papers=P12, n='as BRK_PULL_A', rule='as BRK_PULL_A', script='ebreak-20261206/work/exp5.py'),
     'BRK_SPACE_EN': dict(papers=P12, n='spaces in paragraphs\' last lines 3.02~3.03', rule='median', script='ebreak-20261206/work/ana1.py'),
     'BRK_TRACK': dict(papers=P12, n='glyph residuals on unsqueezed lines', rule='median', script='ebreak-20261206/work/charres.py'),
     'BRK_CHAR': dict(papers=P12, n='15 characters (Hangul out) whose residual stands out', rule='median residual', script='ebreak-20261206/work/learnkern.py'),

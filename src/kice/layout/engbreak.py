@@ -14,8 +14,10 @@ the 2022~2025 papers (work scripts in ebreak-20261206/work):
     (a)~(e) / (A)~(E) never ends one, and '( ④ )' is one unit.
   - A question's five choices: in one row, 3+2, 2+2+1 or one a line, by the widest choice's natural width
     (CHOICE_ROWS: 429 of 445 questions 2022~2025, 179 of 185 in 2026~2027); a choice wider than the column wraps.
-What it does not do: KICE's editors squeeze single lines by hand (letter tracking -0.07 to -0.33 pt) to pull a word
-back or save a line, in about half of the passage paragraphs. Nothing in the text says where; those lines differ.
+  - KICE's editors squeeze single lines by hand (letter tracking -0.07 to -0.33 pt) to pull back the next line's first
+    word, in about half of the passage paragraphs. Where they do follows the word's length against the overflow
+    (BRK_PULL_A, BRK_PULL_C): passage and box free-run lines tune 2405 -> 2609 of 4616, check 952 -> 1101 of 2003.
+    Searching the whole paragraph for fewest lines, least squeeze or no short last line matched fewer (tune 2460).
 Footnotes (ind R), centred lines (ind C), lines with a tab and tables keep their source lines."""
 import re
 from kice.values import eng as V
@@ -154,7 +156,7 @@ def units(ws):
         j = i
         while glue[j] and j + 1 < len(ws):
             j += 1
-        out.append(dict(a=i, b=j + 1, sp=ws[i]['sp']))
+        out.append(dict(a=i, b=j + 1, sp=ws[i]['sp'], n=sum(len(ws[k]['items']) for k in range(i, j + 1))))
         i = j + 1
     return out
 
@@ -179,6 +181,21 @@ def fit(U, k, room, ko):
     return len(U) - k
 
 
+def over(U, k, e, room, ko):
+    """how far (pt) units k..e-1 run past the line's give: room + BRK_EN_ALLOW, or BRK_KO_SHRINK a space"""
+    sp = space(ko)
+    W = sum(U[i]['w'] + (sp if i > k and U[i]['sp'] else 0.0) for i in range(k, e))
+    nsp = sum(1 for i in range(k + 1, e) if U[i]['sp'])
+    return W - nsp * V.BRK_KO_SHRINK - room if ko else W - room - V.BRK_EN_ALLOW
+
+
+def pull(U, k, e, room, ko):
+    """KICE's editors squeeze a line by hand to pull back the word that would start the next one: the longer the
+    word, the more they squeeze for it. Pulled when its overflow is at most BRK_PULL_A + BRK_PULL_C pt per glyph of
+    the word (so never a word of 5 glyphs or fewer)."""
+    return e < len(U) and over(U, k, e + 1, room, ko) <= V.BRK_PULL_A + V.BRK_PULL_C * U[e]['n']
+
+
 def lay(U, rooms, ko, starts=None):
     """units -> lines [(a, b)] in unit indices; rooms[i]: room of line i (the last repeats). starts (measuring):
     begin each line at the given unit, as KICE did (teacher-forced)"""
@@ -188,7 +205,10 @@ def lay(U, rooms, ko, starts=None):
             if li >= len(starts):
                 break
             k = starts[li]
-        n = fit(U, k, rooms[min(li, len(rooms) - 1)], ko)
+        room = rooms[min(li, len(rooms) - 1)]
+        n = fit(U, k, room, ko)
+        if pull(U, k, k + n, room, ko):
+            n += 1
         out.append((k, k + n))
         k += n
         li += 1
