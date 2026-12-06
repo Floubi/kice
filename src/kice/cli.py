@@ -20,6 +20,7 @@ TOOL = {
     'losscheck': M('kice.convert.losscheck'),
     'compare_all': M('kice.measure.compare_all'),
     'kor_compare': M('kice.measure.kor_compare'),
+    'eng_compare': M('kice.measure.eng_compare'),
     'eqaudit': M('kice.measure.eqaudit'),
     'lineaudit': M('kice.measure.lineaudit'),
     'build_gold': M('kice.measure.build_gold'),
@@ -124,6 +125,9 @@ def cmd_measure(a):
     if a.what == 'kor':           # TAG [paper ...]; KORDIR (default kor): kor2tr output with traces
         env.setdefault('KORDIR', 'kor')
         return run('kor_compare', a.args, env, cwd=cwd).returncode
+    if a.what == 'eng':           # TAG [paper ...]; ENGDIR (default eng): eng2tr output with traces; SRC_PAGES passes through
+        env.setdefault('ENGDIR', 'eng')
+        return run('eng_compare', a.args, env, cwd=cwd).returncode
     if a.what == 'gold':          # OUT.jsonl: the formulas of your KICE PDFs, what `measure eq` compares with
         return run('build_gold', [os.path.abspath(x) for x in a.args], env, cwd=cwd).returncode
     if a.what == 'eq':            # [OUT.json]; the corpus formula file by default
@@ -138,9 +142,9 @@ def cmd_fonts(a):
     miss = bad = 0
     for k, (name, kind, what) in fonts.TABLE.items():
         p = fonts.path(k); ok = os.path.exists(p)
-        miss += not ok and kind != fonts.FREE
+        miss += not ok and kind not in (fonts.FREE, fonts.OPTIONAL)
         mark = 'ok  ' if ok else 'MISS'
-        if ok and a.check and kind != fonts.FREE:
+        if ok and a.check and kind not in (fonts.FREE, fonts.OPTIONAL):
             same, diff = fonts.verify(k)
             bad += not same
             mark = 'same' if same else 'DIFF'
@@ -184,8 +188,8 @@ def main(argv=None):
     q = s.add_parser('convert', help='kice PDF OUTDIR (KICE math PDF -> line files) | kor PDF OUTDIR (KICE 국어 PDF -> line files + trace) | loss PDF OUTDIR TRACE.json')
     q.add_argument('what', choices=['kice', 'kor', 'loss']); q.add_argument('args', nargs=argparse.REMAINDER)
     q.set_defaults(f=cmd_convert)
-    q = s.add_parser('measure', help='against your KICE papers (KICE_CORPUS): cmp TAG [paper..] | kor TAG [paper..] | gold OUT.jsonl | eq [OUT] | lines TAG')
-    q.add_argument('what', choices=['cmp', 'kor', 'gold', 'eq', 'lines']); q.add_argument('args', nargs=argparse.REMAINDER)
+    q = s.add_parser('measure', help='against your KICE papers (KICE_CORPUS): cmp TAG [paper..] | kor TAG [paper..] | eng TAG [paper..] | gold OUT.jsonl | eq [OUT] | lines TAG')
+    q.add_argument('what', choices=['cmp', 'kor', 'eng', 'gold', 'eq', 'lines']); q.add_argument('args', nargs=argparse.REMAINDER)
     q.set_defaults(f=cmd_measure)
     q = s.add_parser('fonts', help='which of the fonts kice draws with are found (FONTS.md)')
     q.add_argument('-v', '--verbose', action='store_true')

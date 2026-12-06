@@ -19,6 +19,11 @@ TOP, BOT, TITLE_Y = 150.0, 1075.0, 224.0
 MARKS = re.compile(r'\*\*|__|\^\^|\[\[|\]\]|\$[\^_]\{|\}\$|[¶\t ‖⏎]')
 
 
+def furniture_font(fn_, size):
+    """a glyph never set in the body (the elective title face); eng2tr's check replaces this"""
+    return '신그래픽' in fn_
+
+
 def font_name(f):
     try:
         return f.encode('latin-1').decode('cp949')
@@ -137,7 +142,7 @@ def main(argv):
             for ch, x, y, fn_, s in gl:
                 k = (pi, round(x, 2), round(y, 2), ch)
                 top = TITLE_Y if pi == pages[0] else TOP
-                if y < top or y > BOT or '신그래픽' in fn_ or (notice is not None and x > 421 and y > notice):
+                if y < top or y > BOT or furniture_font(fn_, s) or (notice is not None and x > 421 and y > notice):
                     furn += 1
                     if used.get(k):
                         cases.append(('furniture used', pi + 1, ch, round(x, 1), round(y, 1)))

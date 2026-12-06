@@ -6,7 +6,7 @@ your system. A face that is missing falls back as the code that uses it says; `k
 import json, os
 from kice import paths
 
-HANCOM, HFT, FREE = 'hancom-ttf', 'hft-converted', 'free'
+HANCOM, HFT, FREE, OPTIONAL = 'hancom-ttf', 'hft-converted', 'free', 'optional'
 # key: (file name, kind, what it sets)
 TABLE = {
     'r': ('HBATANG.TTF', HANCOM, 'Haansoft Batang: Latin, digits and punctuation of the body; prime in formulas'),
@@ -37,6 +37,10 @@ TABLE = {
     'ud': ('UnDotum.ttf', FREE, 'Un Dotum: fallback of figure scenes (fonts-unfonts-core)'),
     'lr': ('LiberationSerif-Regular.ttf', FREE, 'Liberation Serif: math labels in figure scenes (fonts-liberation)'),
     'li': ('LiberationSerif-Italic.ttf', FREE, 'Liberation Serif Italic (fonts-liberation)'),
+    'lb': ('LiberationSerif-Bold.ttf', FREE, 'Liberation Serif Bold: 영어 bold (Times New Roman metrics; fonts-liberation)'),
+    'lj': ('LiberationSerif-BoldItalic.ttf', FREE, 'Liberation Serif Bold Italic: 영어 (fonts-liberation)'),
+    'lsb': ('LiberationSans-Bold.ttf', FREE, 'Liberation Sans Bold: 영어 notice titles when Arial Black is missing (fonts-liberation)'),
+    'ab': ('ariblk.ttf', OPTIONAL, 'Arial Black: 영어 notice titles (optional, your own copy; FONTS.md)'),
     'gaegu': ('Gaegu-Bold.ttf', FREE, 'Gaegu Bold (OFL, Google Fonts): rounded hand lettering in figure scenes (optional)'),
     'lm': ('latinmodern-math.otf', FREE, 'Latin Modern Math: formula symbols the equation font lacks (fonts-lmodern / TeX Live)'),
 }
@@ -44,7 +48,7 @@ TABLE = {
 
 def path(key):
     name, kind, _ = TABLE[key]
-    return paths.free_font(name) if kind == FREE else paths.font(name)
+    return paths.free_font(name) if kind in (FREE, OPTIONAL) else paths.font(name)
 
 
 def files(keys=None):
