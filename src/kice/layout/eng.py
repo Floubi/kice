@@ -236,9 +236,10 @@ def columns_src(paper):
 
 
 def columns_rules(paper):
-    """pages from KICE's question plan (the same in all 17 papers 2022~2027); within a page, the left column takes
-    the units (a question, a set header with its passage, a passage part from its label) that fit at the default
-    pitch with at least G_MIN between questions; the rest goes right"""
+    """pages from KICE's question plan (the same in all 17 papers 2022~2027); a page splits between two units (a
+    question, a set header with its passage, a passage part from its label). Of the splits where both columns fit
+    (at least G_MIN between questions, no more than STEP_RULES steps of squeeze), KICE's is the one whose two
+    columns get the closest shared space; if none fits, the one squeezed least"""
     pages = {}
     for u in paper.units:
         q = next((r['q'] for r in u if r.get('q')), None)
@@ -248,21 +249,29 @@ def columns_rules(paper):
         # split points: unit starts, and a passage label row ('(B)') inside a unit
         flat = [r for u in us for r in u]
         cands = [i for i, r in enumerate(flat) if i and (r.get('set_start') or is_start(r) or r['kind'] == 'label')]
-        best = None
+        best, fits, least = None, [], []
         for i in cands:
             left = [r for r in flat[:i] if r['kind'] != 'colbreak']
             p, top, g, pos = fill(left, pg, 0, pg == 7)
             starts = stack(left, p)[1]
             ok = (g >= V.G_MIN or not starts) and p >= V.PITCH * (1 - V.STEP_RULES / 30) - 1e-6
             right = [r for r in flat[i:] if r['kind'] != 'colbreak']
-            if ok and right:
+            if right:
                 p2, top2, g2, pos2 = fill(right, pg, 1, pg == 7)
-                ok = (g2 >= V.G_MIN or not stack(right, p2)[1]) and p2 >= V.PITCH * (1 - V.STEP_RULES / 30) - 1e-6
+                least.append((-min(p, p2), i))
+                if ok:
+                    ok = (g2 >= V.G_MIN or not stack(right, p2)[1]) and p2 >= V.PITCH * (1 - V.STEP_RULES / 30) - 1e-6
             last, b = bottom_of(left, [x - top if x is not None else None for x in pos])
             if not starts and top + b > V.FOOT:
                 ok = False
             if ok:
                 best = i
+                if starts and right and stack(right, p2)[1]:
+                    fits.append((abs(g - g2), -i, i))
+        if fits:
+            best = min(fits)[2]
+        elif best is None and least:
+            best = min(least)[1]
         if best is None:
             best = cands[0] if cands else len(flat)
         cols[(pg, 0)] = [r for r in flat[:best] if r['kind'] != 'colbreak']
