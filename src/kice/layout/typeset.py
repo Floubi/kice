@@ -135,6 +135,7 @@ PITCH0 = PITCH
 # rest keeps KICE's pitch)
 PAGE_PITCH = {int(a): float(b) for a, b in (kv.split(':') for kv in config.get('PAGE_PITCH', '').split(',') if kv)}
 PAGE_PITCH0 = dict(PAGE_PITCH)          # build() starts from these every time (it tightens PAGE_PITCH, next_col sets PITCH)
+QSQ_PITCH = {}                          # rules-only: (page, column) -> scale the Q_SQUEEZE rule asks for (build)
 COL_PITCH = {}                          # SRC_PAGES: (page, column) -> scale; KICE squeezes single columns (work2/pitchcmp.py)
 TRK = -0.0554                                 # KICE tracking: every glyph gives up this share of its own advance
 TRACK = SX * TRK                              # the same for a 1em glyph, in em
@@ -2175,6 +2176,15 @@ def auto_split(cv, it, items, k, q, stack, xl, xr):
 # split in an elective iff the room left is 211pt or more (6 of 6 splits at 252~575, 102 of 102 moves at <= 171;
 # leave-one-paper-out 106 of 108)
 Q_TOL, SPLIT_ROOM, HDR_ROOM = 2.0, 211.0, 280.0
+# Q_SQUEEZE: the 2pt above is on KICE's geometry after its own squeezes. At the standard pitch (work2/r10/kroom.py,
+# 2022~2026, 15 papers) KICE keeps a question that runs past the foot by 5.2~16.9pt and squeezes its column (pitch
+# 17.82~18.24; 10 columns ending in a kept question: 2022_수능 언매 p1, 2023_9월 p8, 2024_수능 p8, 2025_6월 화작 p2,
+# 2025_9월 p7·p8, 2025_9월 화작 p4, 2026_6월 p8, 2026_9월 p8·화작 p2; two more at 31 and 48 in sections squeezed for
+# the page budget), and sends on every whole question that would run 19.7 or more past (19.7, 19.9, 25.5, ...; 0 of 281
+# moves at 2~19.7). Threshold between: 18. Rules-only (SRC_PAGES follows the source). Kept on 2022~2026 rules-only:
+# same column 95.7 -> 96.4%, within 3pt 61.7 -> 62.8% (2022~2024 better, 2025~2026 unchanged; work2/results/kor_q10d).
+Q_SQUEEZE = float(config.get('KOR_QSQ', '18'))
+QSQ_ON = [True]                         # build: off for the fallback pass (Q_SQUEEZE note there)
 # KICE 국어 page budget: the common part takes 12 pages and each elective 4 (all 18 papers 2022~2027), every one ending
 # in its last page's right column. The two rules above miss in the direction that budget needs (2022~2026: header
 # rule 15 misses = 12 held back at room 291~466 + 3 set at 238~275; question rule 20 = 13 sent on with room to spare
@@ -3026,6 +3036,7 @@ def build(out):
     global PITCH, PAGE_PITCH
     PITCH, PAGE_PITCH = PITCH0, dict(PAGE_PITCH0)
     COL_PITCH.clear()     # a second build in one process sets the same pages
+    QSQ_ON[0] = True
     for lst in (DUMP, BREAK_PROBE):
         if lst is not None:
             lst.clear()
@@ -3035,7 +3046,24 @@ def build(out):
 
     def run(cv, extra):
         try:
-            return run_(cv, extra)
+            if not cv.dry:
+                return run_(cv, extra)      # the real pass keeps the last dry run's Q_SQUEEZE columns
+            QSQ_PITCH.clear()
+            cv0 = cv
+            for _ in range(8):
+                st = run_(cv, extra)
+                req = MEMO.get('qsq') or {}
+                if not req:
+                    break
+                # a question kept by Q_SQUEEZE: squeeze its column by the steps its overflow needs over ~45 lines
+                # (as the page budget squeezes), then lay out again
+                for k_, o_ in req.items():
+                    s0 = round((1 - min(COL_PITCH.get(k_, 1.0), QSQ_PITCH.get(k_, 1.0))) * PITCH0 / SQ_STEP)
+                    QSQ_PITCH[k_] = (PITCH0 - SQ_STEP * min(SQ_MAX, s0 + math.ceil(o_ / (45 * SQ_STEP)))) / PITCH0
+                cv = Canvas(); cv.dry = cv.layout = True
+            if cv is not cv0:
+                cv0.__dict__.update(cv.__dict__)     # callers read the dry canvas (pages)
+            return st
         except TypesetError as e:
             raise TypesetError(f"{CUR.get('where', '')}: {e}") from None
         except Exception as e:
@@ -3058,7 +3086,7 @@ def build(out):
             if state['col'] > 1:
                 cv.new_page()
                 state['col'] = 0
-            PITCH = PITCH0 * PAGE_PITCH.get(cv.pages, 1.0) * COL_PITCH.get((cv.pages, state['col']), 1.0)
+            PITCH = PITCH0 * PAGE_PITCH.get(cv.pages, 1.0) * min(COL_PITCH.get((cv.pages, state['col']), 1.0), QSQ_PITCH.get((cv.pages, state['col']), 1.0))
             state.update(y=None, shift=0.0, id=state['id'] + 1)
             stats[state['id']] = {'g': 0}
 
@@ -3109,6 +3137,7 @@ def build(out):
                 MEMO['late'].append(tuple(tp))
 
         MEMO['late'] = []
+        MEMO['qsq'] = {}      # rules-only: (page, column) -> overflow of a question kept by Q_SQUEEZE (run)
         MEMO['dec'] = []      # 국어 column decisions the page budget may turn over (build)
         MEMO['pos'] = {}      # where each set header ('h', n) and question ('q', n) went: (page, column) (layout search)
         MEMO['htop'] = 0      # set headers opening a column (layout search)
@@ -3295,11 +3324,22 @@ def build(out):
                     top_ = state['y'] + gap - PITCH if state['y'] is not None else None
                     h_ = height(q, x0, x1, {}) if top_ is not None else 0.0
                     nofit_ = top_ is not None and top_ + h_ > lim() + Q_TOL and not foot_frame(q, top_)
+                    if nofit_ and not SRC_PAGES and rest is None and Q_SQUEEZE > Q_TOL and QSQ_ON[0] and styles.PROFILE['subject'] != '수학영역':
+                        ck_ = (cv.pages, state['col'])
+                        sc_ = min(COL_PITCH.get(ck_, 1.0), QSQ_PITCH.get(ck_, 1.0))
+                        if top_ + h_ <= lim() + Q_SQUEEZE and round((1 - sc_) * PITCH0 / SQ_STEP) < SQ_MAX:
+                            # Q_SQUEEZE: keep it, and ask run() for a tighter pitch in this column
+                            nofit_ = False
+                            MEMO['qsq'][ck_] = max(MEMO['qsq'].get(ck_, 0.0), top_ + h_ - lim())
                     flip_ = False
                     if top_ is not None and not SRC_PAGES and rest is None:
                         # the page budget (build) may turn this over too: send on a question that fits, or keep one
                         # that runs a little past the foot
                         flip_ = bool(FLIP.get(('q', n)))
+                        if flip_ and nofit_ and top_ + h_ > lim() + Q_TOL + 20.0:
+                            # a turn kept from another layout keeps a question at most 20 over (the search's keep bound
+                            # below); with Q_SQUEEZE one kept 2026_수능 q17 471pt over (work2 q10; no change without it)
+                            flip_ = False
                         MEMO['dec'].append(dict(key=('q', n), late=nofit_ != flip_, margin=abs(lim() + Q_TOL - top_ - h_),
                                                 col=(cv.pages, state['col'])))
                     if flip_:
@@ -3410,55 +3450,65 @@ def build(out):
         if o == 0 and CLOSING is not None and st[max(st)]['nb'] > Canvas.closing_box(dry, CLOSING or None) - 11.5:
             o = 0.5
         return o
-    tried, best = 0, None
-    while budget and tried < 40:     # dry runs; 2025_9월 common needs ~30 to fit 12 pages (squeezes 11 columns, KICE 6)
-        o_ = off(stats)
-        if best is None or abs(o_) < best[0]:
-            best = (abs(o_), dict(FLIP), dict(COL_PITCH))
-        if o_ == 0:
-            break
-        # turn over the decision nearest its rule in the direction the section needs: send on (it ends early) or keep
-        # here (it runs over). Bounds from KICE's own misses (Q_TOL note): headers held back up to 186 past the rule,
-        # set up to 42 short of it; questions sent on with up to 16 to spare, kept up to 2 over (+ Q_TOL)
-        late = o_ < 0
-        cand = [d for d in MEMO['dec'] if d['key'][0] != 'p' and d['key'] not in FLIP and d['late'] != late and
-                d['margin'] <= ({('h', True): 190, ('h', False): 45, ('q', True): 20, ('q', False): 4}[d['key'][0], late])]
-        moves = []
-        if cand:
-            pick = config.get('KOR_BUDGET_PICK', 'margin')
-            d = min(cand, key=(lambda d: d['margin']) if pick == 'margin' else (lambda d: MEMO['dec'].index(d)))
-            moves.append(({**FLIP, d['key']: True}, dict(COL_PITCH)))
-        if not late:
-            # squeeze the column a question or passage part was sent on from, as KICE squeezes crowded columns
-            # (SQ_STEP note), by the steps its overflow needs over ~45 lines. KICE squeezes exactly the four sections
-            # whose content runs over a rules-only layout (2025_6월·2026_6월·2026_수능 화작 one column each, 2025_9월
-            # common six, 17.28~17.82, most of them passage columns: work2/pitchcol.py)
-            sq = [d for d in MEMO['dec'] if d['key'][0] in 'qp' and d['late'] and d['key'] not in FLIP and
-                  round((1 - COL_PITCH.get(d['col'], 1.0)) * PITCH0 / SQ_STEP) < SQ_MAX and d['margin'] <= 45 * SQ_STEP * SQ_MAX]
-            if sq:
-                d = min(sq, key=lambda d: d['margin'])
-                k = min(SQ_MAX, round((1 - COL_PITCH.get(d['col'], 1.0)) * PITCH0 / SQ_STEP) + math.ceil(d['margin'] / (45 * SQ_STEP)))
-                moves.append((dict(FLIP), {**COL_PITCH, d['col']: (PITCH0 - SQ_STEP * k) / PITCH0}))
-        if not moves:
-            break
-        # when running over with both a keep-here turn and a squeeze to hand, try each and keep the one that leaves
-        # the least spilled (columns over, then the last column's bottom): taking the nearest turn first sent
-        # 2025_6월 화작 down a chain of turns that never fit, where KICE squeezes the column of q38 (p2 right)
-        tries = []
-        for fl, cp in moves:
-            FLIP.clear(); FLIP.update(fl); COL_PITCH.clear(); COL_PITCH.update(cp)
+    # Q_SQUEEZE is the first try; a section whose page budget the greedy turns cannot meet with it (2026_9월 common:
+    # the turns go another way and end a column over) is laid out again by the plain rule (QSQ_ON off)
+    for qsq_on in ((True, False) if budget and Q_SQUEEZE > Q_TOL else (True,)):
+        QSQ_ON[0] = qsq_on
+        if not qsq_on:
+            FLIP.clear(); COL_PITCH.clear()
             dry = Canvas(); dry.dry = dry.layout = True
-            st = run(dry, {})
-            tries.append(((abs(off(st)), st[max(st)]['nb'] if off(st) > 0 else 0), fl, cp, st, dict(MEMO)))
-            tried += 1
-        _, fl, cp, stats, memo = min(tries, key=lambda t: t[0])
-        FLIP.clear(); FLIP.update(fl); COL_PITCH.clear(); COL_PITCH.update(cp)
-        MEMO.clear(); MEMO.update(memo)
-    if best is not None and abs(off(stats)) >= best[0] and (best[1] != FLIP or best[2] != COL_PITCH):
-        FLIP.clear(); FLIP.update(best[1])          # none of the later turns got closer: back to the best
-        COL_PITCH.clear(); COL_PITCH.update(best[2])
-        dry = Canvas(); dry.dry = dry.layout = True
-        stats = run(dry, {})
+            stats = run(dry, {})
+        tried, best = 0, None
+        while budget and tried < 40:     # dry runs; 2025_9월 common needs ~30 to fit 12 pages (squeezes 11 columns, KICE 6)
+            o_ = off(stats)
+            if best is None or abs(o_) < best[0]:
+                best = (abs(o_), dict(FLIP), dict(COL_PITCH))
+            if o_ == 0:
+                break
+            # turn over the decision nearest its rule in the direction the section needs: send on (it ends early) or keep
+            # here (it runs over). Bounds from KICE's own misses (Q_TOL note): headers held back up to 186 past the rule,
+            # set up to 42 short of it; questions sent on with up to 16 to spare, kept up to 2 over (+ Q_TOL)
+            late = o_ < 0
+            cand = [d for d in MEMO['dec'] if d['key'][0] != 'p' and d['key'] not in FLIP and d['late'] != late and
+                    d['margin'] <= ({('h', True): 190, ('h', False): 45, ('q', True): 20, ('q', False): 4}[d['key'][0], late])]
+            moves = []
+            if cand:
+                pick = config.get('KOR_BUDGET_PICK', 'margin')
+                d = min(cand, key=(lambda d: d['margin']) if pick == 'margin' else (lambda d: MEMO['dec'].index(d)))
+                moves.append(({**FLIP, d['key']: True}, dict(COL_PITCH)))
+            if not late:
+                # squeeze the column a question or passage part was sent on from, as KICE squeezes crowded columns
+                # (SQ_STEP note), by the steps its overflow needs over ~45 lines. KICE squeezes exactly the four sections
+                # whose content runs over a rules-only layout (2025_6월·2026_6월·2026_수능 화작 one column each, 2025_9월
+                # common six, 17.28~17.82, most of them passage columns: work2/pitchcol.py)
+                sq = [d for d in MEMO['dec'] if d['key'][0] in 'qp' and d['late'] and d['key'] not in FLIP and
+                      round((1 - COL_PITCH.get(d['col'], 1.0)) * PITCH0 / SQ_STEP) < SQ_MAX and d['margin'] <= 45 * SQ_STEP * SQ_MAX]
+                if sq:
+                    d = min(sq, key=lambda d: d['margin'])
+                    k = min(SQ_MAX, round((1 - COL_PITCH.get(d['col'], 1.0)) * PITCH0 / SQ_STEP) + math.ceil(d['margin'] / (45 * SQ_STEP)))
+                    moves.append((dict(FLIP), {**COL_PITCH, d['col']: (PITCH0 - SQ_STEP * k) / PITCH0}))
+            if not moves:
+                break
+            # when running over with both a keep-here turn and a squeeze to hand, try each and keep the one that leaves
+            # the least spilled (columns over, then the last column's bottom): taking the nearest turn first sent
+            # 2025_6월 화작 down a chain of turns that never fit, where KICE squeezes the column of q38 (p2 right)
+            tries = []
+            for fl, cp in moves:
+                FLIP.clear(); FLIP.update(fl); COL_PITCH.clear(); COL_PITCH.update(cp)
+                dry = Canvas(); dry.dry = dry.layout = True
+                st = run(dry, {})
+                tries.append(((abs(off(st)), st[max(st)]['nb'] if off(st) > 0 else 0), fl, cp, st, dict(MEMO)))
+                tried += 1
+            _, fl, cp, stats, memo = min(tries, key=lambda t: t[0])
+            FLIP.clear(); FLIP.update(fl); COL_PITCH.clear(); COL_PITCH.update(cp)
+            MEMO.clear(); MEMO.update(memo)
+        if best is not None and abs(off(stats)) >= best[0] and (best[1] != FLIP or best[2] != COL_PITCH):
+            FLIP.clear(); FLIP.update(best[1])          # none of the later turns got closer: back to the best
+            COL_PITCH.clear(); COL_PITCH.update(best[2])
+            dry = Canvas(); dry.dry = dry.layout = True
+            stats = run(dry, {})
+        if not budget or off(stats) == 0:
+            break
     if budget and config.get('KOR_SEARCH', '1') != '0' and off(stats) == 0:
         # KOR_SEARCH: beam search over sets of turned-over decisions (bounds as above, the greedy squeeze kept), among
         # the layouts that meet the page budget the best by a score of layout features; weights fitted on KICE's own
