@@ -100,7 +100,7 @@ Body lines have the form `indent|text¶`, with formulas between `$` signs. For q
 want for files converted from KICE PDFs.
 
 Korean lines are broken by a rule measured on KICE's 2022 to 2025 papers. Re-breaking every paragraph of KICE's
-2026 and 2027 papers, kice ends 76.5% of lines and 82.7% of paragraphs exactly where KICE does (75.5% and 82.6% on
+2026 and 2027 papers, kice ends 76.6% of lines and 82.8% of paragraphs exactly where KICE does (75.6% and 82.6% on
 2022 to 2025). Most misses are lines KICE's editors tightened by hand to fit a word, which no width rule can see.
 Because of them kice makes a few more lines than KICE, so a Korean paper with kice's own line breaks lands
 items on KICE's page and column less often than one with KICE's breaks (2022 to 2026: 92.7% against 96.9%).
