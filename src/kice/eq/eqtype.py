@@ -174,6 +174,11 @@ VEC_AFTER = {0xE046: 0.25, 0xE101: 0.015, 0xE048: 0.242, 0x22C5: 0.021, 0xE045: 
 # '(' then a letter 0.065 (5); before + - no change
 SCRIPT_GAP = {('bin', '*'): 0.058, ('rel', '*'): 0.059, ('digit', 'digit'): 0.026, ('open', 'it'): 0.065,
               ('it', 'close'): 0.063}      # a letter before ')' 0.063 ('e^{f(x)}', 3 of 3)
+# ... and wider than the base pair for 'n+' and 'x-' 'x+' (a_{n+1}, 2^{x-1}): KICE script gap minus ours, em
+# (mathtune/scriptpair.py on ry11.pkl, structure-equal formulas, narrow ones): 'n+' tune 24 of 25 at 0.062~0.07
+# (median 0.07), hold 6 of 6 narrow at 0.062~0.07 (the other 7 add the wide 1/8 em); 'x-' tune 7 of 7 0.064, hold
+# 4 of 4 0.056~0.064; 'x+' tune 3 of 3 0.056 (hold 1, wide). Other letters stay (a+ e+ k+ l+ 'n-': 0.00~0.03)
+SCRIPT_PAIR = {'E0F2,E048': 0.07, 'E0FC,E046': 0.064, 'E0FC,E048': 0.056}
 
 
 # gap from a script's end to the next base glyph, KICE medians by its class (1,000+)
@@ -208,6 +213,7 @@ from kice.values import eq as _VE   # the numbers and year tables below, with pr
 _YR = int(config.get('EXAM_YEAR', '2027') or 2027)
 OVER_WIDE_BEFORE = _V.by_paper(_VE.OVER_WIDE_BEFORE, _YR) and config.get('EQ_OPS') != 'narrow'
 OVER_OPEN_VAR = _V.by_paper(_VE.OVER_OPEN_VAR, _YR)
+ROOT_INDEX = _V.by_paper(_VE.ROOT_INDEX, _YR)      # n-th root index size (em of the body size)
 OVER_LEAD = _VE.OVER_LEAD
 OVER_AFTER = _VE.OVER_AFTER
 
@@ -272,10 +278,11 @@ BOXED_GEOM = _V.by_paper(_BOXED, EXAM_YEAR_N, (config.get('EXAM_NO') or config.g
 def set_paper(year, no=''):
     """re-read the year rules above for another paper (the module reads EXAM_YEAR once at import); the formula audit
     lays out each KICE formula with its own paper's rules, as typesetting that paper does. EQ_OPS still overrides."""
-    global _YR, OVER_WIDE_BEFORE, OVER_OPEN_VAR, OPS_WIDE, EXAM_YEAR_N, BOXED_GEOM
+    global _YR, OVER_WIDE_BEFORE, OVER_OPEN_VAR, OPS_WIDE, EXAM_YEAR_N, BOXED_GEOM, ROOT_INDEX
     _YR = EXAM_YEAR_N = int(year)
     OVER_WIDE_BEFORE = _V.by_paper(_VE.OVER_WIDE_BEFORE, _YR) and config.get('EQ_OPS') != 'narrow'
     OVER_OPEN_VAR = _V.by_paper(_VE.OVER_OPEN_VAR, _YR)
+    ROOT_INDEX = _V.by_paper(_VE.ROOT_INDEX, _YR)
     OPS_WIDE = config.get('EQ_OPS') != 'narrow' if config.get('EQ_OPS') else _V.by_paper(_VE.OPS_WIDE, _YR, str(no).replace('월', ''))
     BOXED_GEOM = _V.by_paper(_BOXED, _YR, str(no).replace('월', ''))
 
@@ -939,6 +946,7 @@ def _layout(src, size, _toks=None):
                     x += (gap(last, u) + wide_gap(last, u, size)) * size
                     if size < 9.0:
                         x += SCRIPT_GAP.get((cls(last), cls(u)), SCRIPT_GAP.get((cls(last), '*'), 0.0)) * size
+                        x += SCRIPT_PAIR.get(f'{last:04X},{u:04X}', 0.0) * size
                         # lim under-scripts: after the arrow KICE keeps the
                         # plain table (ours was 0.45pt wide after '\to', 103 pairs, every target), and a closing side
                         # sign '+' ('0+', 'a+') sits 0.23pt further off (21 pairs; '-' already within 0.01)
@@ -1074,14 +1082,25 @@ def _layout(src, size, _toks=None):
                 x += {'digit': -0.022, 'open': -0.052, 'punct': 0.316, 'rel': 0.18, 'it': 0.008, 'bin': 0.13,
                       'cap': 0.008}.get(cls(last), 0.1) * size
             if t[2]:
-                # n-th root index, KICE (10 indices, 17 papers): 0.5 em (5.52 pt; one 6.0), origin
+                # n-th root index, KICE (10 indices, 17 papers): ROOT_INDEX em (5.52 pt to 2025, 6.0 in 2027), origin
                 # 0.2065 em right of the radical's, baseline 0.47 em above the body's (was 0.6 em at x+0, -0.45 em)
-                ib = layout(t[2], size * 0.5)
+                ib = layout(t[2], size * ROOT_INDEX)
                 b.add(ib, x + 0.2065 * size, -0.47 * size)
                 x += max(0.0, ib.w - 0.35 * size)
             rdy = S('sqrt.rad_dy', 0.076) * size
             sy = max(1.0, (body.asc + body.desc) / (0.95 * size)) if tall else 1.0
-            b.put(0xE05C, x, rdy - (sy - 1) * 0.0, rs * size, sy if tall else 1.087)    # KICE Tm 1.0 x 1.087 (449)
+            if tall and '\\frac' in t[1]:
+                # a root over a fraction: KICE stretches the radical from 0.172 em above the body to 0.145 em above
+                # its bottom, ink by the font's E05C box (-0.1963 .. 0.8018 em). KICE text matrices, all 5 such
+                # formulas (2022_9월, 2023_9월, 2025_9월 x2, 2025_수능; none in 2026~2027, so not checked on held-out
+                # papers): y-scale 28.08 / 26.28 pt, origin 4.81 / 3.36 below the baseline -> ink top 17.70 above
+                # in all 5, bottom 1.56~1.66 above the body's (mathtune/tmrad.py); before, the scale came from the
+                # body height and the origin stayed at the plain one, 4.2~5.7 pt too high (column tops 1.9~3.7 low)
+                top_, bot_ = body.asc + 0.172 * size, body.desc - 0.145 * size
+                H_ = (top_ + bot_) / (0.8018 + 0.1963)
+                b.put(0xE05C, x, -top_ + 0.8018 * H_, rs * size, H_ / (rs * size))
+            else:
+                b.put(0xE05C, x, rdy - (sy - 1) * 0.0, rs * size, sy if tall else 1.087)    # KICE Tm 1.0 x 1.087 (449)
             bx0 = x + S('sqrt.bar_dx', 0.93) * size * (rs if not tall else 1.0)
             ink = max(S('sqrt.bar_ink_above', 0.82) * size, body.asc + 0.08 * size)
             th = (BAR_INK[1] - BAR_INK[0]) * size
@@ -1396,13 +1415,17 @@ def _layout(src, size, _toks=None):
             # top piece E078 0.386 em over the first row, bottom E07A 0.325 em under the last, middle E079 0.049 em
             # up; one extension E07B per half, its size and place by the gap between the pieces (CASE_EXT, PDF sizes);
             # brace 0.304 em after the previous glyph, rows from brace + 0.974 em, condition column 1.37 em after the
-            # widest row (median of 63; authors' spacing varies 1.0~1.7)
+            # widest row (median of 63; authors' spacing varies 1.0~1.7).
+            # Row constant 1.103 -> 1.074 em (mathtune/casefit.py on ry12.pkl, two-row cases with matching glyphs):
+            # ours were 0.35pt too far apart (tune median, n=26) and 0.40pt (hold 2026~2027, n=5); 1.074 = tune median
+            # of (KICE pitch - 1.178 x (dsc+asc)) over the 20 rows within 1pt (hold median 1.095, n=4); rows within
+            # 0.3pt tune 7 -> 16 of 26, hold 1 -> 2 of 5
             rows = [[layout(cell.strip(), size) for cell in r] for r in t[1]]
             n = len(rows)
             asc = [max(c.asc for c in r) / size for r in rows]; dsc = [max(c.desc for c in r) / size for r in rows]
             ys = [0.0]
             for i in range(1, n):
-                ys.append(ys[-1] + (1.178 * (dsc[i - 1] + asc[i]) + 1.103) * size)
+                ys.append(ys[-1] + (1.178 * (dsc[i - 1] + asc[i]) + 1.074) * size)
             ys = [y - ys[-1] / 2 for y in ys]
             if last is not None:
                 x += 0.304 * size

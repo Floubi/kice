@@ -12,12 +12,17 @@ OVER_AFTER = {0xE047: 0.257, 0xE04F: 0.265, 0xE048: 0.267, 0xE055: 0.254, 0xE056
 SIGN_AFTER_EQ_NARROW = {2025: False, 2026: True, 2027: False}   # '=' then '-': narrow 0.180 em only in 2026학년도
 WIDE_IT_REL = 0.0                     # italic letter before '=' in wide formulas (measured +0.036, not applied)
 WIDE_REL_IT = False                   # wide papers keep a relation -> italic letter gap ('=x') narrow (2027: 24 of 68 wide)
+# n-th root index size, em of the body (11.04 pt): KICE PDFs, glyph size of the index (mathtune/rootidx2.py):
+# 5.52 pt = 0.5 em in 2022_9월, 2024_6월, 2024_수능 (2), 2025_6월, 2025_9월, 2025_수능 (7 indices); 2026 has none;
+# 6.0 pt in 2027_6월 (2), 2027_9월, 2027_수능 (2) = 5 of 5 (2027_수능 is outside the measured set) -> 6.0 / 11.04 from
+# 2027 (latest paper rule); 2026 keeps 0.5 (no sample)
+ROOT_INDEX = {2022: 0.5, 2026: 0.5, 2027: 6.0 / 11.04}
 # blank boxes (side padding, top above baseline, bottom below; em) by paper: medians of 3~8 boxes each
 BOXED = {2022: (0.552, 0.992, 0.273), 2024: (0.824, 0.949, 0.231), 2026: (0.508, 0.948, 0.231),
          (2027, '6'): (0.953, 1.055, 0.340), 2027: (0.570, 1.058, 0.336)}
 
 KEYS = ['WIDE_STEP', 'OPS_WIDE', 'NARROW_PAIR', 'OVER_WIDE_BEFORE', 'OVER_OPEN_VAR', 'OVER_LEAD', 'OVER_AFTER',
-        'SIGN_AFTER_EQ_NARROW', 'WIDE_IT_REL', 'WIDE_REL_IT', 'BOXED']
+        'SIGN_AFTER_EQ_NARROW', 'WIDE_IT_REL', 'WIDE_REL_IT', 'BOXED', 'ROOT_INDEX']
 # script: the author's measuring script, not shipped
 PROV = {
     'WIDE_STEP': dict(papers=['2025_9월~2027_9월'], n="measured formulas: 'p+' step 0.614 -> 0.739 em, '=2' 0.181 -> 0.304", rule='mode', script='widecls.py'),
@@ -30,5 +35,6 @@ PROV = {
     'SIGN_AFTER_EQ_NARROW': dict(papers=['2027', '2026'], n='2027 wide 12 of 12; 2026 narrow 8 of 8', rule='latest', script='signgap.py (numbers in eq/eqtype.py notes)'),
     'WIDE_IT_REL': dict(papers=['2025_9월~2027'], n='45 pairs +0.036 em, not applied (eqaudit 69.0 -> 68.5 %)', rule='not applied', script='relgap.py'),
     'WIDE_REL_IT': dict(papers=['2027_9월', '2027_6월', '2026', '2025_9월'], n="measured formulas: rel->it pairs wide: 2027_9월 5/21, 2027_6월 19/47, 2026 25/78, 2025_9월 13/28 (rel->digit 2027 61/102, it->bin 34/49 stay wide)", rule='latest', script='cls.py'),
+    'ROOT_INDEX': dict(papers=['2027_수능', '2027_9월', '2027_6월', '2025', '2024', '2022_9월'], n='2027: 5 of 5 at 6.0 pt; 2022~2025: 7 of 7 at 5.52 pt', rule='latest', script='rootidx2.py'),
     'BOXED': dict(papers=['2027_9월', '2027_6월', '2026', '2024', '2022'], n='32 boxes, 7 papers, 3~8 each', rule='median per paper', script='kice.convert.losscheck.blank_boxes'),
 }
