@@ -5,7 +5,8 @@ the agency that writes the exam. You write each question as a plain-text file wi
 a folder of them into a two-column exam PDF with KICE's spacing, line breaks, formula layout and figures. It needs the Hancom fonts KICE
 uses, which you copy from your own Hancom Office.
 
-The layout values were measured on KICE's 2022 to 2027 papers. When the 17 math papers (782 questions) are
+The layout values were measured on KICE's papers from 2022 on; a few papers were kept back and measured only at
+the end. When the 17 math papers from the 2022 June to the 2027 September exam (782 questions) are
 converted to line files and typeset again, every question lands on the same page and in the same column as in
 KICE's PDF, and 93.2% of them start within 3 pt of KICE's vertical position. Of the 9,390 formulas, 99.8% are built
 from the same glyphs as KICE's, and 76.5% of those glyphs are within 0.3 pt of where KICE put them. For the 18
@@ -33,7 +34,7 @@ with it are practice material; do not present them as official KICE papers.
   pick.
 - Draws function graphs and plane figures from a small text language (`kice figure kd`), with KICE's line
   weights, dash patterns, arrowheads and label placement.
-- Checks questions you write against KICE's writing conventions (wording, point values, answer ranges). On the 782
+- Checks questions you write against KICE's writing conventions (wording, point values, answer ranges). On those 782
   KICE math questions it reports no errors. `kice check kor` does the same for Korean question files
   (numbering, passage headers, markers such as ㉠ and their underlines, references to 〈보기〉, point values) and
   reports no errors on the 1,008 question files of KICE's 2022 to 2027 Korean papers. A third checker looks for colliding glyphs, and for drawn rules that touch other ink, in a finished PDF.
@@ -163,7 +164,7 @@ No KICE papers are included. All numbers were measured with the Hancom fonts.
 
 Math, KICE's papers from the 2022 June mock exam to the 2027 September mock exam (17 papers, 782 questions, 9,390
 formulas), and the 2027 수능 paper, which came out after the rest was measured. The last round of corrections was
-tuned on the 2022 to 2025 papers; on the 2026 and 2027 papers alone the 3 pt figure is 94.3%.
+tuned on the 2022 to 2025 papers; on the five 2026 and 2027 papers among the 17 the 3 pt figure is 94.3%.
 
 | Measure | Result |
 |---|---|
