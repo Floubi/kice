@@ -512,7 +512,6 @@ def tokens(src, rm=False):
     ('cases', [rows]) | ('text', str) | ('space', em) | ('prime',)"""
     src = _norm(src)
     out, i = [], 0
-    plain_bars = set()          # closing bars of flat bar pairs (see the '|' branch)
     angle = False               # after \angle the capitals are points (KICE lines: 231 of 231)
     trig = False                # '\sin A': a lone capital after sin/cos/tan is an angle variable (7 of 7)
     while i < len(src):
@@ -719,17 +718,17 @@ def tokens(src, rm=False):
                 j += 1
             out.append(('text', src[i:j]))
             i = j
-        elif c == '|' and i not in plain_bars and _bar_close(src, i) > 0 and re.search(
-                r'\\[dt]?frac|\\sum|\\int|\\lim', src[i + 1:_bar_close(src, i)]):
-            # a bare bar pair round a fraction / sum / integral / lim grows like a bracket pair: KICE's
-            # 'g(x)=|f(\frac{2}{1+e^{-x}})|' (2026_6월 p16) sets its bars exactly like the parentheses inside (origin
-            # 0.5 em down); before, the bars stayed text-size. Flat contents keep the plain glyph.
+        elif c == '|' and _bar_close(src, i) > 0:
+            # a flat bar pair is a bracket pair too: KICE sizes and shifts its bars exactly like parentheses by
+            # what is inside (Tm y 11.28 / origin -0.027 em plain 42 of 42, 13.5 / +0.131 with a subscript, 13.5 /
+            # -0.071 round an arrow; mathtune/tmbar.py, first 40 bar formulas per kind). Before: the plain glyph on the
+            # baseline, 0.30 pt low plain, 1.44 pt high round 'a_{m}', 0.79 pt low round an arrow (284 bars).
+            # Round a fraction / sum / integral / lim they grow the same way: 'g(x)=|f(\frac{2}{1+e^{-x}})|' (2026_6월
+            # p16) sets its bars exactly like the parentheses inside (origin 0.5 em down)
             j = _bar_close(src, i)
             out.append(('paren', '|', src[i + 1:j], '|', False))
             i = j + 1
         else:
-            if c == '|' and i not in plain_bars and _bar_close(src, i) > 0:
-                plain_bars.add(_bar_close(src, i))      # its closing bar stays a plain bar too
             i += 1
             if c in 'jo' and not rm:
                 # KICE's italic set has no j / o (never used in 17 papers; the code-point pattern gives E0EE / E0F3,
@@ -1304,6 +1303,12 @@ def _layout(src, size, _toks=None):
                 psz, ddy = ((1.211, 0.095) if has_sub and has_sup else (1.106, 0.131) if has_sub
                             else (1.091, -0.065) if has_sup else (1.011, -0.027))
                 sy = None
+                if not small and any(g[0] == 0xE06E for g in bi.glyphs):
+                    # an arrow inside ('|\overrightarrow{AB}|', '(\overrightarrow{PQ}\cdot ...)'): KICE's Tm y-scale
+                    # 1.223 (13.5 / 11.04) and the origin 0.071 em up (first 80 arrow formulas of the 17 papers: bars 74 of 74 and
+                    # parentheses 44 of 48 scaled ones at -0.071 / -0.076 em, the modes 0.05 pt apart; mathtune/tm.py).
+                    # Before: the plain size, 0.49 pt low (parentheses) / 0.79 pt low (bars)
+                    sy, ddy = 1.223, -0.071
             # KICE scales brackets in y only (PDF Tm 1.0 x 1.022 / 1.223 / 1.19 / 2.337 ...): the sizes above are the
             # text layer's geometric mean, so the vertical scale is their square and the advance stays unscaled (pscale 1.0)
             if sy is None:
