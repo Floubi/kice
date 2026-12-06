@@ -3281,7 +3281,17 @@ def build(out):
                     k2 = j + 1 if us[j] == [None] and j + 1 < len(us) and is_label(us[j + 1]) else j
                     if is_label(us[k2]) and k2 + 1 < len(us):
                         need = sum(height(u, x0 + INSET, x1 - INSET) for u in us[j:k2 + 2])
-                    if c - sft + need > lim() and j > i:
+                    if c - sft + need > lim() and j > i and not SRC_PAGES and QSQ_ON[0] and Q_SQUEEZE > Q_TOL and \
+                            all(u == [None] for u in us[j + 1:]) and len(us[j]) == 1 and isinstance(us[j][0], Line) and \
+                            re.fullmatch(r'\s*-.*-\s*', ''.join(ch for ch, *_ in us[j][0].cells).replace('_', '')) and \
+                            c - sft + need <= lim() + need + 0.5 and \
+                            round((1 - min(COL_PITCH.get((cv.pages, state['col']), 1.0), QSQ_PITCH.get((cv.pages, state['col']), 1.0))) * PITCH0 / SQ_STEP) < SQ_MAX:
+                        # SRC_LINE: a passage's source line ('- 작자 미상, 「이화전」 -') never opens a column in KICE
+                        # (0 of 107 source lines 2022~2026, 15 end a column; work2/r12/srcopen.py): keep it, and ask
+                        # run() to squeeze the column for it as Q_SQUEEZE does (rules only)
+                        ck_ = (cv.pages, state['col'])
+                        MEMO['qsq'][ck_] = max(MEMO['qsq'].get(ck_, 0.0), c - sft + need - lim())
+                    elif c - sft + need > lim() and j > i:
                         if SRC_PAGES:
                             MEMO['late'].append((cv.pages, state['col']))     # the source fits more of the passage here: squeeze
                         else:   # a passage part that runs on: the page budget may squeeze this column to keep more of it
@@ -3586,6 +3596,37 @@ def build(out):
         if best is not None and abs(off(stats)) >= best[0] and (best[1] != FLIP or best[2] != COL_PITCH):
             FLIP.clear(); FLIP.update(best[1])          # none of the later turns got closer: back to the best
             COL_PITCH.clear(); COL_PITCH.update(best[2])
+            dry = Canvas(); dry.dry = dry.layout = True
+            stats = run(dry, {})
+        if budget and off(stats) == 0 and COL_PITCH and config.get('KOR_SQ_PRUNE', '1') != '0':
+            # SQ_PRUNE: the greedy squeezes the column of whichever question is nearest its rule, and most of those
+            # squeezes do not change how far the section runs over (2025_9월 common: 30 squeeze turns at the same
+            # overflow, ending with 7 columns at SQ_MAX). KICE squeezes only the columns that need it, each by about
+            # what its kept content needs (26 squeezed columns 2022~2026, 1~9 steps, median ~4; 2025_9월 common 5
+            # columns, 4~9 steps: work2/r10/kroom.py). So once the budget is met, take each squeeze back as far as the
+            # budget still holds, last column first (0 steps, else the fewest steps that keep it). Rules-only 2022~2026
+            # (work2 q12b vs q11b): columns we squeeze and KICE does not 11 -> 6; within 3pt 675 -> 677, within 10pt
+            # 753 -> 754 of 1047, 10 items changed (2025_9월 common, 2026_6월·2026_수능 화작: 3 better, 5 same band,
+            # 2 worse), 2022~2024 unchanged; SRC and 2028 unchanged. First column first: 677 / 753
+            for k_ in sorted(COL_PITCH, reverse=True):
+                s_ = round((1 - COL_PITCH[k_]) * PITCH0 / SQ_STEP)
+                lo, hi, keep = 0, s_, dict(COL_PITCH)
+                while lo < hi:          # fewest steps for this column that keep the budget, the others as they are
+                    mid = (lo + hi) // 2
+                    if mid:
+                        COL_PITCH[k_] = (PITCH0 - SQ_STEP * mid) / PITCH0
+                    else:
+                        COL_PITCH.pop(k_, None)
+                    dry = Canvas(); dry.dry = dry.layout = True
+                    if off(run(dry, {})) == 0:
+                        hi = mid
+                    else:
+                        lo = mid + 1
+                COL_PITCH.clear(); COL_PITCH.update(keep)
+                if lo:
+                    COL_PITCH[k_] = (PITCH0 - SQ_STEP * lo) / PITCH0
+                else:
+                    COL_PITCH.pop(k_)
             dry = Canvas(); dry.dry = dry.layout = True
             stats = run(dry, {})
         if not budget or off(stats) == 0:
