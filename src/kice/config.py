@@ -50,6 +50,7 @@ VARS = {
     'MTAB_DEBUG': ('convert', 'debug print of math tables'),
     'ALLDIR': ('measure', 'line-file set to measure (all14)'),
     'EQGOLD': ('measure', 'eqaudit gold formulas jsonl (gold3)'),
+    'EQCAPS': ('measure', 'eqaudit: 0 = lay formulas out without their question\'s capital roles (line files)'),
     'KORDIR': ('measure', '국어 line-file set to measure with `kice measure kor` (kor2tr output; default kor)'),
     'KICE_NO_TYPESET': ('measure', '1 = kor_compare reuses the PDFs and reports of an earlier run with the same TAG'),
 }

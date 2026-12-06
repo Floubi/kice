@@ -3,7 +3,7 @@ compared glyph by glyph.
   1. structure: does our glyph multiset (code, size) equal KICE's?  no -> the LaTeX or eqtype's code map is off
   2. shape (structure equal only): after the best translation, each glyph's residual dx/dy; width error
 Grouped by the constructs in the formula; single-construct formulas isolate one construct's error.
-usage: [EQGOLD=gold.jsonl] [EXAM_YEAR=Y] python -m kice.measure.eqaudit [OUT.json]  (Y: every paper with year Y's rules)"""
+usage: [EQGOLD=gold.jsonl] [EXAM_YEAR=Y] [EQCAPS=0] python -m kice.measure.eqaudit [OUT.json]  (Y: every paper with year Y's rules)"""
 import sys, os, json, re, collections, statistics as st, difflib
 from kice import config   # every environment switch is listed in kice/config.py
 from kice import paths
@@ -41,6 +41,55 @@ def ours(latex, size):
     return [(c, x, y, s) for c, x, y, s, sy, sx in b.glyphs if c != BAR], b
 
 
+def cap_context():
+    """{(paper, latex): the formula as the typesetter sets it in its question}: KICE picks the upright (point) or
+    slanted (variable) capital from the question's words ('점 $P$', '넓이를 $S$'; typeset.math_caps / cap_prefix);
+    the formula file has no words, so without this every formula got the bare default (most of the 206 structure
+    misses). Read from the line files (KICE_CORPUS/ALLDIR/<paper>/<section>/tr) like typeset.parse, in paper order
+    (common, e1, e2, e3; questions in file order). A LaTeX string met n times in the lines and n times in the
+    formula file (page, then position on the page) is matched occurrence by occurrence (every paper has as many
+    formulas in both: 2025_수능 527, 2024_6월 556); otherwise one way for all, else the bare default.
+    -> {(paper, latex): [the formula as set, in order]}"""
+    from kice.layout import typeset as T
+    root = paths.corpus(config.get('ALLDIR', 'all14'))
+    if not os.path.isdir(root):
+        return {}
+    got = collections.defaultdict(list)
+    for paper in os.listdir(root):
+        for sec in ('common', 'e1', 'e2', 'e3'):
+            tr = os.path.join(root, paper, sec, 'tr')
+            if not os.path.isdir(tr): continue
+            for fn in sorted(os.listdir(tr)):
+                if not fn.endswith('.lines.txt'): continue
+                body = T.curly(open(os.path.join(tr, fn), encoding='utf-8').read().split('DIFFS:')[0])
+                rows = [r_.split('|', 1)[1].rstrip().rstrip('¶') for r_ in body.split('\n') if re.match(r'\s*[\d.RC]*\|', r_)]
+                caps = T.math_caps(rows)
+                prev = ''
+                for text in rows:
+                    pre = T.cap_prefix(text, prev, caps)
+                    for a, b in zip(re.findall(r'\$([^$]+)\$', text), re.findall(r'\$([^$]+)\$', pre)):
+                        got[(paper, a.strip())].append(b)
+                    prev = text
+    return got
+
+
+def cap_ranks():
+    """{(pdf, page, k): (occurrence index of its LaTeX in its paper, occurrences in the paper)}, page then k order"""
+    occ = collections.defaultdict(list)
+    for line in open(GOLD):
+        r = json.loads(line)
+        occ[('_'.join(r['pdf'].split('_')[:2]), (r['latex'] or '').strip())].append((r['page'], r['k'], r['pdf']))
+    return {(pdf, pg, k): (i, len(v)) for v in occ.values() for i, (pg, k, pdf) in enumerate(sorted(v))}
+
+
+def cap_pick(ctx, rank, r, t):
+    v = ctx.get(('_'.join(r['pdf'].split('_')[:2]), t.strip()))
+    if not v: return t
+    i, n = rank.get((r['pdf'], r['page'], r['k']), (0, 0))
+    if n == len(v): return v[i]
+    return v[0] if len(set(v)) == 1 else t
+
+
 def main():
     out = sys.argv[1] if len(sys.argv) > 1 else 'results/eqaudit.json'
     struct_bad = collections.Counter(); struct_n = collections.Counter()
@@ -49,6 +98,9 @@ def main():
     gl = collections.defaultdict(list)           # (feature of the glyph's neighbourhood) residuals per code
     n = err = 0
     code_res = collections.defaultdict(list); per = {}
+    # EQCAPS=0: every formula without its question's words (before 2026-12)
+    ctx = None if config.get('EQCAPS') == '0' else cap_context()
+    rank = cap_ranks() if ctx is not None else {}
     for line in open(GOLD):
         r = json.loads(line)
         if r['pdf'] not in PAPERS: continue
@@ -60,6 +112,8 @@ def main():
             y_, s_ = r['pdf'].split('_')[:2]
             E.set_paper(y_, s_)
         n += 1
+        if ctx is not None:
+            t = cap_pick(ctx, rank, r, t)
         size = max((g[3] for g in r['glyphs']), key=[g[3] for g in r['glyphs']].count)
         size = 11.04 if (abs(size - 11.04) < 0.2 or any(abs(g[3] - 11.04) < 0.2 for g in r['glyphs'])) else size
         kg = [tuple(g) for g in r['glyphs'] if g[0] != BAR]
