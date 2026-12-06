@@ -3103,6 +3103,9 @@ def build(out):
                     if c - sft + need > lim() and j > i:
                         if SRC_PAGES:
                             MEMO['late'].append((cv.pages, state['col']))     # the source fits more of the passage here: squeeze
+                        else:   # a passage part that runs on: the page budget may squeeze this column to keep more of it
+                            MEMO['dec'].append(dict(key=('p', min(s['QS']), j), late=True, margin=c - sft + need - lim(),
+                                                    col=(cv.pages, state['col'])))
                         break
                     c = place(cv, us[j], x0 + INSET, x1 - INSET, c, 0, None, ys)
                     j += 1
@@ -3299,7 +3302,7 @@ def build(out):
             o = 0.5
         return o
     tried, best = 0, None
-    while budget and tried < 12:
+    while budget and tried < 40:     # dry runs; 2025_9월 common needs ~30 to fit 12 pages (squeezes 11 columns, KICE 6)
         o_ = off(stats)
         if best is None or abs(o_) < best[0]:
             best = (abs(o_), dict(FLIP), dict(COL_PITCH))
@@ -3309,27 +3312,39 @@ def build(out):
         # here (it runs over). Bounds from KICE's own misses (Q_TOL note): headers held back up to 186 past the rule,
         # set up to 42 short of it; questions sent on with up to 16 to spare, kept up to 2 over (+ Q_TOL)
         late = o_ < 0
-        cand = [d for d in MEMO['dec'] if d['key'] not in FLIP and d['late'] != late and
+        cand = [d for d in MEMO['dec'] if d['key'][0] != 'p' and d['key'] not in FLIP and d['late'] != late and
                 d['margin'] <= ({('h', True): 190, ('h', False): 45, ('q', True): 20, ('q', False): 4}[d['key'][0], late])]
+        moves = []
         if cand:
             pick = config.get('KOR_BUDGET_PICK', 'margin')
             d = min(cand, key=(lambda d: d['margin']) if pick == 'margin' else (lambda d: MEMO['dec'].index(d)))
-            FLIP[d['key']] = True
-        elif not late:
-            # nothing to keep back: squeeze the column a question was sent on from, as KICE squeezes crowded columns
-            # (SQ_STEP note), by the steps its overflow needs over ~45 lines
-            sq = [d for d in MEMO['dec'] if d['key'][0] == 'q' and d['late'] and d['key'] not in FLIP and
+            moves.append(({**FLIP, d['key']: True}, dict(COL_PITCH)))
+        if not late:
+            # squeeze the column a question or passage part was sent on from, as KICE squeezes crowded columns
+            # (SQ_STEP note), by the steps its overflow needs over ~45 lines. KICE squeezes exactly the four sections
+            # whose content runs over a rules-only layout (2025_6월·2026_6월·2026_수능 화작 one column each, 2025_9월
+            # common six, 17.28~17.82, most of them passage columns: work2/pitchcol.py)
+            sq = [d for d in MEMO['dec'] if d['key'][0] in 'qp' and d['late'] and d['key'] not in FLIP and
                   round((1 - COL_PITCH.get(d['col'], 1.0)) * PITCH0 / SQ_STEP) < SQ_MAX and d['margin'] <= 45 * SQ_STEP * SQ_MAX]
-            if not sq:
-                break
-            d = min(sq, key=lambda d: d['margin'])
-            k = min(SQ_MAX, round((1 - COL_PITCH.get(d['col'], 1.0)) * PITCH0 / SQ_STEP) + math.ceil(d['margin'] / (45 * SQ_STEP)))
-            COL_PITCH[d['col']] = (PITCH0 - SQ_STEP * k) / PITCH0
-        else:
+            if sq:
+                d = min(sq, key=lambda d: d['margin'])
+                k = min(SQ_MAX, round((1 - COL_PITCH.get(d['col'], 1.0)) * PITCH0 / SQ_STEP) + math.ceil(d['margin'] / (45 * SQ_STEP)))
+                moves.append((dict(FLIP), {**COL_PITCH, d['col']: (PITCH0 - SQ_STEP * k) / PITCH0}))
+        if not moves:
             break
-        dry = Canvas(); dry.dry = dry.layout = True
-        stats = run(dry, {})
-        tried += 1
+        # when running over with both a keep-here turn and a squeeze to hand, try each and keep the one that leaves
+        # the least spilled (columns over, then the last column's bottom): taking the nearest turn first sent
+        # 2025_6월 화작 down a chain of turns that never fit, where KICE squeezes the column of q38 (p2 right)
+        tries = []
+        for fl, cp in moves:
+            FLIP.clear(); FLIP.update(fl); COL_PITCH.clear(); COL_PITCH.update(cp)
+            dry = Canvas(); dry.dry = dry.layout = True
+            st = run(dry, {})
+            tries.append(((abs(off(st)), st[max(st)]['nb'] if off(st) > 0 else 0), fl, cp, st, dict(MEMO)))
+            tried += 1
+        _, fl, cp, stats, memo = min(tries, key=lambda t: t[0])
+        FLIP.clear(); FLIP.update(fl); COL_PITCH.clear(); COL_PITCH.update(cp)
+        MEMO.clear(); MEMO.update(memo)
     if best is not None and abs(off(stats)) >= best[0] and (best[1] != FLIP or best[2] != COL_PITCH):
         FLIP.clear(); FLIP.update(best[1])          # none of the later turns got closer: back to the best
         COL_PITCH.clear(); COL_PITCH.update(best[2])
