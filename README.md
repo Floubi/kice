@@ -1,7 +1,7 @@
 # kice
 
-kice typesets Korean CSAT (수능) math and Korean-language (국어) papers in the layout of KICE (한국교육과정평가원),
-the agency that writes the exam. You write each question as a plain-text file with LaTeX formulas, and kice turns
+kice typesets Korean CSAT (수능) math, Korean-language (국어) and English (영어) papers in the layout of KICE
+(한국교육과정평가원), the agency that writes the exam. You write each question as a plain-text file with LaTeX formulas, and kice turns
 a folder of them into a two-column exam PDF with KICE's spacing, line breaks, formula layout and figures. It needs the Hancom fonts KICE
 uses, which you copy from your own Hancom Office.
 
@@ -11,7 +11,8 @@ converted to line files and typeset again, every question lands on the same page
 KICE's PDF, and 93.2% of them start within 3 pt of KICE's vertical position. Of the 9,390 formulas, 99.8% are built
 from the same glyphs as KICE's, and 76.5% of those glyphs are within 0.3 pt of where KICE put them. For the 18
 Korean papers (1,008 questions and 249 passage headers), with kice choosing every page and column break itself,
-96.6% of them land on KICE's page and column and 65.1% start within 3 pt. Details are under
+96.6% of them land on KICE's page and column and 65.1% start within 3 pt. For the 18 English papers (810 questions
+and 144 set headers and notices), the same figures are 99.6% and 65.9%. Details are under
 [Measuring against KICE](#measuring-against-kice).
 
 It is meant for teachers and students who make practice papers and want them to look like the real exam.
@@ -26,6 +27,9 @@ with it are practice material; do not present them as official KICE papers.
   year and session you choose.
 - Korean papers: passages with their [n～m] headers, questions, 〈보기〉 boxes, underlines and markers such as ㉠
   and ⓐ, tables, the elective sections (화법과 작문, 언어와 매체), and pictures inserted as SVG, PDF or PNG.
+- English papers: the 8-page A3 paper with its listening section, notices, tables, answer blanks and pictures.
+  English keeps the line breaks of the line file, so for now it is for papers converted from KICE PDFs
+  (`kice convert eng`); kice does not yet break English lines itself.
 - The 2028 format (one 45-question Korean paper and one 30-question math paper) from KICE's sample papers;
   `--session 예시` gives the sample-paper look. These values are provisional until KICE gives the first 2028 mock
   exam.
@@ -99,15 +103,15 @@ want for files converted from KICE PDFs.
 
 | Task | Command |
 |---|---|
-| Typeset line files into a PDF | `kice typeset OUT.pdf DIR [--style kice-math\|kice-kor] [--year Y] [--session 6월\|9월\|수능\|예시] [--auto-break 2] [--report r.json]` |
+| Typeset line files into a PDF | `kice typeset OUT.pdf DIR [--style kice-math\|kice-kor\|kice-eng] [--year Y] [--session 6월\|9월\|수능\|예시] [--auto-break 2] [--report r.json]` |
 | Check, typeset and inspect your own questions in one run | `kice gen DIR OUT.pdf --year 2027` |
 | Check line files against KICE's writing conventions | `kice check gen FILE\|DIR` (math), `kice check kor FILE\|DIR` (Korean) |
 | Suggest KICE wording and spacing for math questions | `kice check phrase FILE\|DIR [--fetch-dict] [--hints]` |
 | Check a PDF for colliding glyphs and rules touching ink | `kice check pdf OUT.pdf` |
 | Draw a figure file as SVG or PDF | `kice figure kd IN.dsl OUT.svg [--width-mm 78]` |
 | Draw a figure scene (JSON) as PDF or PNG | `kice figure scene SPEC.json OUT.pdf`, `kice figure render SPEC.json OUT.png` |
-| Convert a KICE PDF into line files | `kice convert kice PDF OUTDIR` (math), `kice convert kor PDF OUTDIR` (Korean) |
-| Measure against your KICE papers | `kice measure cmp TAG`, `kice measure kor TAG`, `kice measure gold OUT.jsonl`, `kice measure eq`, `kice measure lines TAG` |
+| Convert a KICE PDF into line files | `kice convert kice PDF OUTDIR` (math), `kice convert kor PDF OUTDIR` (Korean), `kice convert eng PDF OUTDIR` (English) |
+| Measure against your KICE papers | `kice measure cmp TAG`, `kice measure kor TAG`, `kice measure eng TAG`, `kice measure gold OUT.jsonl`, `kice measure eq`, `kice measure lines TAG` |
 | Show which fonts were found and whether they match | `kice fonts [--check]` |
 | List every environment variable the engine reads | `kice env` |
 
@@ -197,6 +201,21 @@ column one line earlier or later than KICE, every question below it in that colu
 remaining difference is where KICE leaves space at the foot of a column, which varies from paper to paper even for
 columns filled the same way, and follows no rule we could measure.
 
+English, KICE's 2022 to 2027 papers (18 papers; 954 items: 810 question starts, 108 set headers such as [16～17]
+and 36 listening notices). The values were measured on 2022 to 2025. The 2026 and 2027 papers were measured only
+at the end, and the 2027 수능 paper only once, on the final code.
+
+| Measure (`kice measure eng`) | kice's own breaks | KICE's breaks |
+|---|---|---|
+| Items on KICE's page and column | 99.6% | 100% |
+| Starting within 3 pt / 10 pt of KICE's vertical position (of all items) | 65.9% / 89.6% | 70.3% / 94.3% |
+| Median distance, over the items on KICE's page and column | 1.4 pt | 1.2 pt |
+| The 2026 and 2027 papers alone: page and column / 3 pt / 10 pt | 99.7% / 68.6% / 92.5% | 100% / 71.7% / 95.9% |
+
+The four items kice puts in another column are all question 6, which KICE ends the first column with in 12 papers
+and starts the second with in 5. As in Korean, most of the remaining distance is spacing that changes from paper
+to paper without a rule we could measure.
+
 2028, provisional: KICE's sample papers for the 2028 exam (one paper each, 45 Korean and 30 math questions), which
 were also used to set the 2028 values. Korean: 16 of 16 pages, all 56 items (45 questions and 11 passage headers)
 on KICE's page and column, 60.7% / 75.0% within 3 pt / 10 pt with kice's own breaks (76.8% / 89.3% with KICE's). Math: 12 of 12 pages, 30 of 30 on
@@ -207,6 +226,7 @@ To run the measurements yourself, set `KICE_CORPUS` to a folder that contains:
 - `kicepdf/`: your KICE PDFs
 - `papers.txt`: the PDFs to use, one per line
 - `all14/`: their line files, made with `kice convert kice`
+- `eng/`: for `kice measure eng`, one folder per English paper made with `kice convert eng PDF eng/<paper>`
 - `kor/`: for `kice measure kor`, one folder per Korean paper made with `kice convert kor PDF kor/<paper>` (it
   also writes `kor/<paper>.trace.json`)
 - `gold3_formulas.jsonl`: the LaTeX and glyph positions of each formula, made with `kice measure gold`

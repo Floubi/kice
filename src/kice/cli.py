@@ -17,6 +17,8 @@ TOOL = {
     'kd': M('kice.figure.kdkice'),
     'kice2tr': M('kice.convert.kice2tr'),
     'kor2tr': M('kice.convert.kor2tr'),
+    'eng2tr': M('kice.convert.eng2tr'),
+    'eng': M('kice.layout.eng'),
     'losscheck': M('kice.convert.losscheck'),
     'compare_all': M('kice.measure.compare_all'),
     'kor_compare': M('kice.measure.kor_compare'),
@@ -51,6 +53,8 @@ def total(out):
 
 
 def cmd_typeset(a):
+    if a.style == 'kice-eng':     # 영어 has its own layout module; it keeps the line file's line breaks
+        return run('eng', [os.path.abspath(a.trdir), os.path.abspath(a.out)], typeset_env(a)).returncode
     return run('typeset', [os.path.abspath(a.out), os.path.abspath(a.trdir)] + a.rest, typeset_env(a)).returncode
 
 
@@ -112,6 +116,13 @@ def cmd_convert(a):
         out = os.path.abspath(a.args[1]).rstrip(os.sep)
         env = dict(os.environ, KTR_TRACE=out + '.trace.json')
         return run('kor2tr', [os.path.abspath(a.args[0]), out], env).returncode
+    if a.what == 'eng':           # PDF OUTDIR: also OUTDIR/trace.json, the layout `measure eng` reads (ENGDIR/<paper>/)
+        if len(a.args) != 2:
+            print('usage: kice convert eng PDF OUTDIR'); return 2
+        out = os.path.abspath(a.args[1]).rstrip(os.sep)
+        os.makedirs(out, exist_ok=True)
+        env = dict(os.environ, KTR_TRACE=os.path.join(out, 'trace.json'))
+        return run('eng2tr', [os.path.abspath(a.args[0]), out], env).returncode
     return run('losscheck', a.args).returncode      # PDF OUTDIR TRACE.json [--list]
 
 
@@ -185,8 +196,8 @@ def main(argv=None):
     q = s.add_parser('figure', help='kd IN.dsl OUT.svg|OUT.pdf [--width-mm W] | scene SPEC.json OUT.pdf | render SPEC OUT.png')
     q.add_argument('what', choices=['kd', 'scene', 'render']); q.add_argument('src'); q.add_argument('out')
     q.add_argument('rest', nargs=argparse.REMAINDER); q.set_defaults(f=cmd_figure)
-    q = s.add_parser('convert', help='kice PDF OUTDIR (KICE math PDF -> line files) | kor PDF OUTDIR (KICE 국어 PDF -> line files + trace) | loss PDF OUTDIR TRACE.json')
-    q.add_argument('what', choices=['kice', 'kor', 'loss']); q.add_argument('args', nargs=argparse.REMAINDER)
+    q = s.add_parser('convert', help='kice PDF OUTDIR (KICE math PDF -> line files) | kor PDF OUTDIR (KICE 국어 PDF -> line files + trace) | eng PDF OUTDIR (KICE 영어 PDF) | loss PDF OUTDIR TRACE.json')
+    q.add_argument('what', choices=['kice', 'kor', 'eng', 'loss']); q.add_argument('args', nargs=argparse.REMAINDER)
     q.set_defaults(f=cmd_convert)
     q = s.add_parser('measure', help='against your KICE papers (KICE_CORPUS): cmp TAG [paper..] | kor TAG [paper..] | eng TAG [paper..] | gold OUT.jsonl | eq [OUT] | lines TAG')
     q.add_argument('what', choices=['cmp', 'kor', 'eng', 'gold', 'eq', 'lines']); q.add_argument('args', nargs=argparse.REMAINDER)
