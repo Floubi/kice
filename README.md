@@ -28,8 +28,8 @@ with it are practice material; do not present them as official KICE papers.
 - Korean papers: passages with their [n～m] headers, questions, 〈보기〉 boxes, underlines and markers such as ㉠
   and ⓐ, tables, the elective sections (화법과 작문, 언어와 매체), and pictures inserted as SVG, PDF or PNG.
 - English papers: the 8-page A3 paper with its listening section, notices, tables, answer blanks and pictures.
-  English keeps the line breaks of the line file, so for now it is for papers converted from KICE PDFs
-  (`kice convert eng`); kice does not yet break English lines itself.
+  Without `--auto-break 2` English keeps the line breaks of the line file (for papers converted with
+  `kice convert eng`); with it, kice breaks English lines and arranges the answer choices itself.
 - The 2028 format (one 45-question Korean paper and one 30-question math paper) from KICE's sample papers;
   `--session 예시` gives the sample-paper look. These values are provisional until KICE gives the first 2028 mock
   exam.
@@ -104,6 +104,12 @@ Korean lines are broken by a rule measured on KICE's 2022 to 2025 papers. Re-bre
 2022 to 2025). Most misses are lines KICE's editors tightened by hand to fit a word, which no width rule can see.
 Because of them kice makes a few more lines than KICE, so a Korean paper with kice's own line breaks lands
 items on KICE's page and column less often than one with KICE's breaks (2022 to 2026: 92.7% against 96.9%).
+
+English lines are broken the same way, by a rule measured on 2022 to 2025: no hyphenation, words at their natural
+width, and the answer choices set five, 3+2, 2+2+1 or one to a row by the widest choice. On the 2026 and 2027
+papers kice ends 53.9% of lines where KICE does, and 86.7% when each line starts where KICE's did; KICE's
+editors tighten single passage lines by hand to pull a word back, and one early miss carries through the
+paragraph. The choice arrangement matches in 180 of 181 questions.
 
 ## Commands
 
@@ -212,7 +218,7 @@ and 36 listening notices). The values were tuned on 2022 to 2025 and the 2026 an
 check them; the 2027 수능 paper was measured once, on the final code: 53 items, all on KICE's page and column,
 73.6% within 3 pt and 92.5% within 10 pt, the same in both columns.
 
-English keeps the line breaks of the converted file (`kice convert eng`), so these figures measure page and column
+These figures keep the line breaks of the converted file (`kice convert eng`), so they measure page and column
 breaks and vertical spacing only. Under "kice's own breaks" kice chooses the page and column breaks itself; under
 "KICE's breaks" it follows the page and column recorded in the converted file.
 
