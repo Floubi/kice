@@ -2252,12 +2252,18 @@ def _place(cv, items, xl, xr, c, off, q=None, ys=None):
                 up = max(0.0, line_AH(it.cells, it.size, F=13.0)[0] - 0.85 * 13.0)
             if cv.coltop and styles.PROFILE['subject'] == '수학영역':
                 cv.eq_dn = 0.0     # the previous column's deep last line (fraction choices) must not push this one (+6.05 bug)
-                # first line of a KICE math column: 170.46 whatever its formulas, 176.3 (+5.8) only when one rises
-                # 1.5 em or more above the baseline (510 column tops in 19 papers)
-                h_ = max([eq_box(ch[1:-1], it.size)[0] / EQS(it.size) for ch, *_ in it.cells if len(ch) > 2 and ch[0] == '$' == ch[-1]] or [0.0])
-                # tall ones keep their ink top 11.7 under the head rule (2026 p1 q3: 1.72 em -> 248.94 = 218.3 + 11.7 + 19.0)
-                rule_ = 147.4 + (TITLE_SHIFT if cv.pages in cv.titled else 0)
-                up = max(5.8, rule_ + 11.7 + h_ * 11.04 - (c + PITCH)) if h_ >= 1.5 else 0.0
+                # first line of a KICE math column: the HWP line rule as on any line (up = the line's ascent over
+                # plain text's; a number line's plain ascent is 0.85 x 13), and the two columns of a page share one
+                # first baseline: both take the larger push. Column-top question numbers, 17 papers (544 tops on 343
+                # pages, mathtune/tops5.py): up = max(0, A - 11.05) shared per page puts 379 of 384 (2022~2025) and
+                # 160 of 160 (2026~2027) within 3pt; the old rule (nothing below 1.5 em, so an inline fraction at
+                # 1.41 em stayed up while KICE pushed all 40 by 5.7~5.9) had 312 / 131. Left: 2 pages where only one
+                # column dropped (2024_수능 e2 p3, 2025_9월 p3) and 2 with a root over a fraction (our ascent 3~4 high)
+                own_ = max(0.0, up)
+                if not getattr(cv, 'measuring', False):
+                    cur_ = MEMO.setdefault('ctop_cur', {})
+                    cur_[cv.pages] = max(cur_.get(cv.pages, 0.0), own_)
+                up = max(own_, MEMO.get('ctop', {}).get(cv.pages, 0.0))
             elif MATH and q is not None and not stack and q.get('prev') == 'mtable' and \
                     max([eq_box(ch[1:-1], it.size)[0] / EQS(it.size) for ch, *_ in it.cells if len(ch) > 2 and ch[0] == '$' == ch[-1]] or [0.0]) < 1.5:
                 # the line under a question table keeps bottom rule + 35.5 whatever its formulas, as a column's first
@@ -3283,6 +3289,7 @@ def build(out):
                 state['last'] = 'q'
                 after_rule = False
         close(False)
+        MEMO['ctop'] = MEMO.pop('ctop_cur', {})     # math: each page's column-top push, for the next pass's both columns
         return stats
 
     limits = {}
@@ -3291,6 +3298,10 @@ def build(out):
     dry = Canvas(); dry.dry = dry.layout = True
     FLIP.clear()
     stats = run(dry, {})
+    if MATH and any(MEMO.get('ctop', {}).values()):
+        # the left column learns its right neighbour's column-top push only from a finished pass
+        dry = Canvas(); dry.dry = dry.layout = True
+        stats = run(dry, {})
     qn_ = [n for s in sets for n in s['QS']]
     budget = None
     if not SRC_PAGES and styles.PROFILE['subject'] != '수학영역' and qn_ and config.get('KOR_BUDGET', '1') != '0':
