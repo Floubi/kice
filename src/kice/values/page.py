@@ -22,6 +22,7 @@ BRK_LAST_AUTO2 = {2022: 7.0, 2023: 7.0, 2024: 2.5, 2025: 2.5, 2026: 5.0, 2027: 5
 MATH_SLOT_2028 = {1: 0, 2: 0, 3: 1, 4: 1, 5: 2, 6: 2, 7: 3, 8: 4, 9: 4, 10: 5, 11: 6, 12: 7, 13: 8, 14: 9, 15: 10,
                   16: 11, 17: 12, 18: 13, 19: 14, 20: 15, 21: 16, 22: 17, 23: 17, 24: 18, 25: 18, 26: 19, 27: 20,
                   28: 21, 29: 22, 30: 23}
+KOR_PAGES_2028 = 16    # 국어 page budget: 1~45 in one booklet (2022~2027: common 12 + an elective 4)
 COL_NUM_2028 = 167.4   # 국어: baseline of a question opening a column (2022~2027: 168.54~168.66 -> 168.7)
 # EXAM_SESSION=예시: the 예시문항 file's own furniture (both subjects the same)
 SAMPLE_2028 = dict(
@@ -38,7 +39,7 @@ SAMPLE_2028 = dict(
 )
 
 KEYS = ['COLS', 'TEXT_X', 'DISP_X', 'COL_W', 'DISP_MAX_STEM', 'DISP_MAX_BOX', 'DISP_STEM', 'DISP_BOX',
-        'BRK_C_KICE', 'BRK_C_AUTO2', 'BRK_LAST_AUTO2', 'MATH_SLOT_2028', 'COL_NUM_2028', 'SAMPLE_2028']
+        'BRK_C_KICE', 'BRK_C_AUTO2', 'BRK_LAST_AUTO2', 'MATH_SLOT_2028', 'KOR_PAGES_2028', 'COL_NUM_2028', 'SAMPLE_2028']
 A = 'position audit of 16 papers'
 # script: the author's measuring script, not shipped
 PROV = {
@@ -61,6 +62,8 @@ PROV = {
                            script='lastword score.py'),
     'MATH_SLOT_2028': dict(papers=['2028 예시 수학 (provisional)'], n='30 of 30 question numbers', rule='the one paper',
                            script='y2028 furniture survey (furn.py)'),
+    'KOR_PAGES_2028': dict(papers=['2028 예시 국어 (provisional)'], n='1 booklet, 45 questions on 16 pages',
+                           rule='the one paper', script='y2028 sections.json'),
     'COL_NUM_2028': dict(papers=['2028 예시 국어 (provisional)'], n='13 of 13 column-top questions at 167.4',
                          rule='the one paper', script='kice.measure.kor_compare'),
     'SAMPLE_2028': dict(papers=['2028 예시 국어·수학 (provisional)'], n='every page of both files the same (16 + 12)',

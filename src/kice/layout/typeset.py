@@ -112,7 +112,7 @@ def glyph_style(ch, key):
 
 PW, PH = 842, 1191
 from kice.values.page import COLS, TEXT_X, DISP_X   # column edges, text / display indents (values table)
-from kice.values.page import MATH_SLOT_2028, COL_NUM_2028, SAMPLE_2028 as S28   # 2028 (provisional, values table)
+from kice.values.page import MATH_SLOT_2028, KOR_PAGES_2028, COL_NUM_2028, SAMPLE_2028 as S28   # 2028 (provisional, values table)
 TOP, BOTTOM = 160.4, 1068.0
 # Vertical rhythm measured on KICE 2025 수능 국어 (baseline to baseline unless noted)
 # Numbers below are 16-exam measurements.
@@ -3387,6 +3387,8 @@ def build(out):
     budget = None
     if not SRC_PAGES and styles.PROFILE['subject'] != '수학영역' and qn_ and config.get('KOR_BUDGET', '1') != '0':
         budget = 12 if max(qn_) < 35 else 4 if min(qn_) >= 35 else None     # KOR_BUDGET note: common / an elective
+        if ONE_BOOKLET:
+            budget = KOR_PAGES_2028     # 2028 on: 1~45 in one booklet (provisional, values table)
     def off(st):
         # columns past (+) or short of (-) the section's last column; +0.5 when that column runs into the closing box
         o = max(st) - (2 * budget - 1)
