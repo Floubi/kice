@@ -45,8 +45,10 @@ with it are practice material; do not present them as official KICE papers.
 - Suggests wording for math questions (`kice check phrase`): spacing and spelling such as 그 중 → 그중, and the
   phrasing KICE has used since 2022, with how often and in which questions. It only suggests. On the 828 questions of
   KICE's 18 math papers from 2022 to 2027, each checked against usage counted without its own paper, it suggests
-  nothing. Spacing follows 표준국어대사전. The dictionary is CC BY-SA and not shipped: the first check downloads it
-  (about 15 MB) into `KICE_CACHE`. Without a connection, or with `--no-dict`, the dictionary checks are skipped.
+  nothing. Spacing follows 표준국어대사전 (국립국어원, CC BY-SA 2.0 KR). The dictionary is not shipped: the first check
+  downloads it (about 15 MB) from the Hugging Face dataset `hac541309/stdict_kor`, a third party's copy of it, into the
+  cache folder (`KICE_CACHE`, default `~/.cache/kice`), and later checks work offline. If it is not cached yet and
+  there is no connection, or with `--no-dict`, the dictionary checks are skipped.
 - Converts KICE PDFs you have into line files, and measures kice's output against them.
 
 ## Install
@@ -113,7 +115,7 @@ length, and the answer choices set five, 3+2, 2+2+1 or one to a row by the wides
 papers kice breaks 60.2% of lines at the same place as KICE, and 89.1% when each line starts where KICE's did; one
 early miss carries through the rest of a paragraph. On the same papers kice arranges the answer choices as KICE
 does in 180 of the 181 questions it arranges (428 of 438 on 2022 to 2025). On the 17 papers from 2022 to the 2027
-9월 paper, 99.2% of items land on KICE's page and column with kice's own line breaks, and 57.2% / 80.7% start
+September paper (all but the 2027 수능 paper), 99.2% of items land on KICE's page and column with kice's own line breaks, and 57.2% / 80.7% start
 within 3 pt / 10 pt, against 99.6% and 65.5% / 89.5% with KICE's line breaks.
 
 ## Commands
@@ -123,7 +125,7 @@ within 3 pt / 10 pt, against 99.6% and 65.5% / 89.5% with KICE's line breaks.
 | Typeset line files into a PDF | `kice typeset OUT.pdf DIR [--style kice-math\|kice-kor\|kice-eng] [--year Y] [--session 6월\|9월\|수능\|예시] [--auto-break 2] [--report r.json]` |
 | Check, typeset and inspect your own questions in one run | `kice gen DIR OUT.pdf --year 2027` |
 | Check line files against KICE's writing conventions | `kice check gen FILE\|DIR` (math), `kice check kor FILE\|DIR` (Korean) |
-| Suggest KICE wording and spacing for math questions | `kice check phrase FILE\|DIR [--no-dict] [--fetch-dict] [--hints]` |
+| Suggest KICE wording and spacing for math questions | `kice check phrase FILE\|DIR [--no-dict] [--hints]`; `kice check phrase --fetch-dict` only downloads the dictionary again |
 | Check a PDF for colliding glyphs and rules touching ink | `kice check pdf OUT.pdf` |
 | Draw a figure file as SVG or PDF | `kice figure kd IN.dsl OUT.svg [--width-mm 78]` |
 | Draw a figure scene (JSON) as PDF or PNG | `kice figure scene SPEC.json OUT.pdf`, `kice figure render SPEC.json OUT.png` |
@@ -295,4 +297,6 @@ fonts. Checks that need KICE papers are skipped unless `KICE_CORPUS` is set.
 Copyright (C) 2026 Floubi. Licensed under AGPL-3.0-only (see [LICENSE](LICENSE)). kice uses PyMuPDF, which is
 also AGPL-3.0.
 
-This repository does not include KICE exam papers, Hancom fonts, or the HFT converter linked from FONTS.md.
+This repository does not include KICE exam papers, Hancom fonts, or the HFT converter linked from FONTS.md. It does not
+include 표준국어대사전 (국립국어원, CC BY-SA 2.0 KR) either: `kice check phrase` downloads it into your cache on first use,
+and its terms (credit, same license for changes) apply to your copy.

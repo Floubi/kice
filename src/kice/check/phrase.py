@@ -167,13 +167,13 @@ def default_lex():
 
 
 # ---- an optional standard dictionary -------------------------------------------------------------------------------
-# headwords of 표준국어대사전 (국립국어원, CC BY-SA), one per line: plain form, marked form ('-' joins the parts of
+# headwords of 표준국어대사전 (국립국어원, CC BY-SA 2.0 KR), one per line: plain form, marked form ('-' joins the parts of
 # one word, '^' a phrase written apart that may be joined, 한글 맞춤법 제49·50항), unit, part of speech.
 # Not shipped: read from the file named by KICE_PHRASE_DICT, else the copy in KICE_CACHE, which `kice check phrase`
-# downloads on its first run (or `--fetch-dict` again). Offline, or with --no-dict, these rules stay silent.
+# downloads on its first run (or `--fetch-dict` again). With no local copy and no connection, or with --no-dict, these rules stay silent.
 DICT_URL = ('https://huggingface.co/datasets/hac541309/stdict_kor/resolve/main/data/'
             'train-00000-of-00001-0182eadfa4250bef.parquet')
-DICT_LICENSE = ('표준국어대사전(국립국어원), CC BY-SA 3.0, Hugging Face hac541309/stdict_kor 경유. kice 저장소에는 들어 있지 않음. '
+DICT_LICENSE = ('표준국어대사전(국립국어원), CC BY-SA 2.0 KR(원 저작권 정책; Hugging Face hac541309/stdict_kor 사본의 카드에는 3.0으로 적혀 있음). kice 저장소에는 들어 있지 않음. '
                 '쓰거나 나눌 때 출처 표시·같은 조건 변경 허락을 지킬 것.')
 
 
@@ -189,7 +189,7 @@ def dict_path():
 
 
 def fetch_dict():
-    """download the standard dictionary (CC BY-SA, not shipped) into KICE_CACHE as plain / marked / unit / POS lines"""
+    """download the standard dictionary (CC BY-SA 2.0 KR, not shipped) into KICE_CACHE as plain / marked / unit / POS lines"""
     import re as _re, tempfile, urllib.request
     try:
         import pyarrow.parquet as pq
